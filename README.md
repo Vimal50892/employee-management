@@ -1,221 +1,108 @@
-# Employee Management System (EMS)
+# Employee Management System
 
-An Employee Management System built using Java and Spring Boot, designed to simplify employee information management through a RESTful API.
-
-The application uses Spring Data JPA for database operations and PostgreSQL for persistent data storage. It follows a modular, layered architecture (Controller → Service → Repository) that promotes separation of concerns, making the application easier to maintain, extend, and scale.
-
-This project serves as a practical exploration of backend development concepts, including REST API development, database integration, object-relational mapping (ORM), and exception handling.
+A REST API for managing employee records, built with Java, Spring Boot, Spring Data JPA, and PostgreSQL.
 
 ## Features
 
-- Create, read, update, and delete (CRUD) employee records
-- Search employees by ID, name, department, or salary
-- Automatic schema management via Hibernate (`ddl-auto=update`), so no manual table creation is needed
-- Layered architecture with constructor-based dependency injection
+- Create, retrieve, update, and delete employee records
+- Search names and departments without case sensitivity
+- Filter employees by exact salary or salary range
+- Map API requests and responses to DTOs with MapStruct
+- Create and update the database schema through Hibernate
 
-## Tech Stack
+## Technology
 
-| Category        | Technology                          |
-|-----------------|-------------------------------------|
-| Language        | Java 25                             |
-| Framework       | Spring Boot 4.2 (Spring Web MVC)    |
-| ORM             | Spring Data JPA / Hibernate 7       |
-| Database        | PostgreSQL                          |
-| Connection Pool | HikariCP                            |
-| Build Tool      | Maven (Maven Wrapper included)      |
-| Version Control | Git & GitHub                        |
+- Java 25
+- Spring Boot 4.2.0 (Spring MVC and Spring Data JPA)
+- PostgreSQL
+- Maven
+- MapStruct 1.6.3
 
-## Project Goals
+## Requirements
 
-- Develop RESTful APIs for employee management.
-- Implement database integration using Spring Data JPA.
-- Understand and apply layered backend architecture.
-- Implement proper validation and exception handling.
-- Build a maintainable and extensible backend application.
+- JDK 25
+- PostgreSQL
+- Maven, or use the included Maven Wrapper (`./mvnw`)
 
-## Project Structure
+## Configure the database
 
-```
-src/main/java/com/vvdn/ems
-├── EmployeeManagementApplication.java   # Application entry point
-├── controller/
-│   └── EmployeeController.java          # REST endpoints
-├── service/
-│   └── EmployeeService.java             # Business logic
-├── repository/
-│   └── EmployeeRepository.java          # Data access (Spring Data JPA)
-└── model/
-    └── Employee.java                    # JPA entity
-src/main/resources
-└── application.properties               # Datasource & JPA configuration
+Create a PostgreSQL database named `employee_management`. For example, from `psql`:
+
+```sql
+CREATE DATABASE employee_management;
 ```
 
-## Data Model
-
-Currently, the application uses a single `Employee` entity, mapped to the `employee` table:
-
-| Field        | Type     | Notes                         |
-|--------------|----------|-------------------------------|
-| `id`         | `Long`   | Primary key, auto-generated   |
-| `name`       | `String` |                               |
-| `department` | `String` |                               |
-| `email`      | `String` |                               |
-| `salary`     | `Double` |                               |
-
-As the application evolves, additional entities and tables will be introduced, with appropriate relationships and database normalization.
-
-## Prerequisites
-
-- **JDK 25**
-- **PostgreSQL** (running locally on port `5432`)
-- **Maven** (optional; the bundled `./mvnw` wrapper can be used instead)
-
-## Database Setup
-
-The application connects to a PostgreSQL database named `employee_management`. Hibernate creates and updates the `employee` table automatically on startup, so you only need to create the database itself.
-
-1. Make sure PostgreSQL is running:
-
-   ```bash
-   sudo systemctl start postgresql
-   ```
-
-2. Open the PostgreSQL shell as the `postgres` user:
-
-   ```bash
-   sudo -u postgres psql
-   ```
-
-3. Create the database and set a password for the user the application will connect as:
-
-   ```sql
-   CREATE DATABASE employee_management;
-   ALTER USER postgres PASSWORD 'your_password';
-   \q
-   ```
-
-   > **Tip:** For anything beyond local development, create a dedicated user instead of using the `postgres` superuser:
-   >
-   > ```sql
-   > CREATE USER ems_user WITH PASSWORD 'your_password';
-   > CREATE DATABASE employee_management OWNER ems_user;
-   > ```
-
-4. **Enable password authentication (Fedora / RHEL / CentOS).** On these distributions PostgreSQL uses `ident` authentication for local TCP connections by default, which causes this startup error:
-
-   ```
-   FATAL: Ident authentication failed for user "postgres"
-   ```
-
-   To fix it, edit `/var/lib/pgsql/data/pg_hba.conf` and change `ident` to `scram-sha-256` for the localhost entries:
-
-   ```
-   host    all    all    127.0.0.1/32    scram-sha-256
-   host    all    all    ::1/128         scram-sha-256
-   ```
-
-   Then reload PostgreSQL:
-
-   ```bash
-   sudo systemctl reload postgresql
-   ```
-
-## Configuration
-
-Database connection settings live in `src/main/resources/application.properties`:
-
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/employee_management
-spring.datasource.username=postgres
-spring.datasource.password=your_password
-
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.format_sql=true
-```
-
-Update the username and password to match your PostgreSQL setup. You can also override them at runtime with environment variables, so credentials stay out of source control:
+The application reads its database credentials from `PSQL_DB_USER` and `PSQL_DB_PASSWORD`. Set them in the shell before starting the application:
 
 ```bash
-export SPRING_DATASOURCE_USERNAME=postgres
-export SPRING_DATASOURCE_PASSWORD=your_password
+export PSQL_DB_USER=postgres
+export PSQL_DB_PASSWORD=your_password
 ```
 
-## How to Run
+The default JDBC URL is `jdbc:postgresql://localhost:5432/employee_management`. Hibernate uses `ddl-auto=update` to create or update the schema at startup. These settings are in `src/main/resources/application.properties`.
 
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/Vimal50892/employee-management.git
-   ```
-
-2. Navigate to the project directory:
-
-   ```bash
-   cd employee-management
-   ```
-
-3. Complete the [Database Setup](#database-setup) and [Configuration](#configuration) steps above.
-
-4. Start the application:
-
-   ```bash
-   mvn spring-boot:run
-   ```
-
-   Or, without a local Maven installation:
-
-   ```bash
-   ./mvnw spring-boot:run        # Linux / macOS
-   mvnw.cmd spring-boot:run      # Windows
-   ```
-
-5. The API is now available at **http://localhost:8080/ems**.
-
-### Building a JAR
+## Run the application
 
 ```bash
-mvn clean package
+./mvnw spring-boot:run
+```
+
+On Windows, use `mvnw.cmd spring-boot:run`. With Maven installed, you can use `mvn spring-boot:run` instead.
+
+The API is available at `http://localhost:8080/api`.
+
+To build and run a JAR:
+
+```bash
+./mvnw clean package
 java -jar target/employee-management-0.0.1-SNAPSHOT.jar
 ```
 
-## API Endpoints
+## API
 
-Base URL: `http://localhost:8080/ems`
+All endpoints use the `/api` base path. Employee request bodies contain `name`, `department`, `email`, and `salary`; responses also include the generated `id`.
 
-| Method | Path                         | Action                              | Success Response |
-|--------|------------------------------|-------------------------------------|------------------|
-| GET    | `/ems`                       | Retrieve all employees              | `200 OK`         |
-| GET    | `/ems/searchId/{id}`         | Retrieve an employee by ID          | `200 OK`         |
-| GET    | `/ems/searchName/{name}`     | Search employees by name            | `200 OK`         |
-| GET    | `/ems/searchDept/{dept}`     | Retrieve employees by department    | `200 OK`         |
-| GET    | `/ems/searchSalary/{salary}` | Find employees with an exact salary | `200 OK`         |
-| POST   | `/ems/create`                | Create a new employee               | `201 Created`    |
-| PUT    | `/ems/update/{id}`           | Update an existing employee         | `200 OK`         |
-| DELETE | `/ems/delete/{id}`           | Delete an employee by ID            | `200 OK`         |
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/employees` | List employees, optionally filtered (see below) |
+| `GET` | `/api/employees/{id}` | Get one employee by ID |
+| `POST` | `/api/employees` | Create an employee; returns `201 Created` |
+| `PUT` | `/api/employees/{id}` | Replace an employee's editable fields |
+| `DELETE` | `/api/employees/{id}` | Delete an employee |
 
-### Request Body (Create / Update)
+### List and filter employees
 
-```json
-{
-  "name": "Asha Nair",
-  "department": "Engineering",
-  "email": "asha.nair@example.com",
-  "salary": 85000.0
-}
-```
+`GET /api/employees` accepts these optional query parameters:
 
-### Example Requests
+| Parameter | Behavior |
+| --- | --- |
+| `name` | Case-insensitive partial match |
+| `department` | Case-insensitive partial match |
+| `salary` | Exact salary match |
+| `minSalary` | Salary greater than the supplied value |
+| `maxSalary` | Salary less than the supplied value |
+| `minSalary` and `maxSalary` | Salary between the supplied values, inclusive |
 
-**Create an employee**
+Examples:
 
 ```bash
-curl -X POST http://localhost:8080/ems/create \
-  -H "Content-Type: application/json" \
+curl 'http://localhost:8080/api/employees'
+curl 'http://localhost:8080/api/employees?name=asha'
+curl 'http://localhost:8080/api/employees?department=engineering'
+curl 'http://localhost:8080/api/employees?minSalary=50000&maxSalary=100000'
+```
+
+When more than one filter is provided, the controller applies the first matching filter in this order: `name`, `department`, `salary`, then salary bounds. If a filter finds no employees, the current implementation returns all employees. With no filter, it also returns all employees.
+
+### Create an employee
+
+```bash
+curl -X POST 'http://localhost:8080/api/employees' \
+  -H 'Content-Type: application/json' \
   -d '{"name":"Asha Nair","department":"Engineering","email":"asha.nair@example.com","salary":85000.0}'
 ```
 
-Response (`201 Created`):
+Example response:
 
 ```json
 {
@@ -227,45 +114,35 @@ Response (`201 Created`):
 }
 ```
 
-**Get all employees**
+### Update or delete an employee
 
 ```bash
-curl http://localhost:8080/ems
-```
-
-**Search by department**
-
-```bash
-curl http://localhost:8080/ems/searchDept/Engineering
-```
-
-**Update an employee**
-
-```bash
-curl -X PUT http://localhost:8080/ems/update/1 \
-  -H "Content-Type: application/json" \
+curl -X PUT 'http://localhost:8080/api/employees/1' \
+  -H 'Content-Type: application/json' \
   -d '{"name":"Asha Nair","department":"Platform","email":"asha.nair@example.com","salary":95000.0}'
+
+curl -X DELETE 'http://localhost:8080/api/employees/1'
 ```
 
-**Delete an employee**
+## Project layout
+
+```text
+src/main/java/com/vvdn/ems/
+├── controller/   # HTTP endpoints
+├── dto/           # Employee request and response types
+├── mapper/        # MapStruct entity/DTO mappings
+├── model/         # JPA entity
+├── repository/    # Spring Data persistence queries
+└── service/       # Application operations
+src/main/resources/application.properties
+```
+
+## Tests
+
+Run the test suite with:
 
 ```bash
-curl -X DELETE http://localhost:8080/ems/delete/1
+./mvnw test
 ```
 
-Response: `Employee removed successfully`
-
-## Running Tests
-
-```bash
-mvn test
-```
-
-> Note: The default context test starts the full application, so PostgreSQL must be running and reachable.
-
-## Known Limitations
-
-- Requesting a non-existent ID on update or delete returns `500 Internal Server Error` instead of `404 Not Found`.
-- Name, department, and salary searches use exact matches only.
-- Request bodies are not validated yet (for example, there are no email format or required-field checks).
-
+The application context test may require PostgreSQL to be available with the database and credentials configured above.
