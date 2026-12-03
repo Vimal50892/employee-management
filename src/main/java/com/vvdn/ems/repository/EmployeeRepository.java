@@ -7,8 +7,11 @@ import java.util.List;
 
 public interface EmployeeRepository extends JpaRepository<Employee,Long> {
 
-    public Employee getEmployeesById(Long id);
-    public List<Employee> getEmployeesByName(String name);
-    public List<Employee> getEmployeesByDepartment(String department);
-    public List<Employee> getEmployeesBySalary(Double salary);
+    Employee getEmployeesById(Long id);
+    List<Employee> getEmployeesByNameContainingIgnoreCase(String name);
+    List<Employee> getEmployeesByDepartmentContainingIgnoreCase(String department);
+    List<Employee> getEmployeesBySalary(Double salary);
+    List<Employee> getEmployeesBySalaryLessThan(Double minSalary);
+    List<Employee> getEmployeesBySalaryGreaterThan(Double maxSalary);
+    List<Employee> getEmployeesBySalaryBetween(Double minSalary,Double maxSalary);
 }
