@@ -32,14 +32,15 @@ Create a PostgreSQL database named `employee_management`. For example, from `psq
 CREATE DATABASE employee_management;
 ```
 
-The application reads its database credentials from `PSQL_DB_USER` and `PSQL_DB_PASSWORD`. Set them in the shell before starting the application:
+The application reads its connection URL and credentials from `PSQL_DB_URL`, `PSQL_DB_USER`, and `PSQL_DB_PASSWORD`. Set them in the shell before starting the application:
 
 ```bash
+export PSQL_DB_URL=jdbc:postgresql://localhost:5432/employee_management
 export PSQL_DB_USER=postgres
 export PSQL_DB_PASSWORD=your_password
 ```
 
-The default JDBC URL is `jdbc:postgresql://localhost:5432/employee_management`. Hibernate uses `ddl-auto=update` to create or update the schema at startup. These settings are in `src/main/resources/application.properties`.
+Hibernate uses `ddl-auto=update` to create or update the schema at startup. These settings are in `src/main/resources/application.properties`.
 
 ## Run the application
 
@@ -146,3 +147,7 @@ Run the test suite with:
 ```
 
 The application context test may require PostgreSQL to be available with the database and credentials configured above.
+
+## Startup check
+
+The application was not fully verified in the current development environment. Java 25 is available and Maven reached the Spring Boot run goal, but startup could not proceed because required Maven artifacts were missing from the local cache and the environment could not download them. Run the command above in an environment with Maven Central access and PostgreSQL configured to confirm startup.
