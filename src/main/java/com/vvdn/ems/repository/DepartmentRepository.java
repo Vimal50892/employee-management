@@ -14,6 +14,7 @@ public interface DepartmentRepository extends JpaRepository<Department,Long> {
     Optional<Department> findDepartmentById(Long id);
     boolean existsDepartmentByNameAndIdNot(String name,Long id);
     Optional<Department> findDepartmentByName(String name);
-    @Query("select e from Department d join d.employees e where d.id= :id")
+    @Query("select distinct e from Department d join d.employees e " +
+            "left join fetch e.department left join fetch e.projects where d.id = :id")
     List<Employee> findEmployeesByDepartment(@Param("id") Long id);
 }

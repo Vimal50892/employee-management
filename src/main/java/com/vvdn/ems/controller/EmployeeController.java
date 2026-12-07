@@ -9,14 +9,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
-/*
-
-Clean up the search functionality in getAll() method in controller. Implement Specifications
-Write tests
-Clean up configuration and other files
-
- */
-
 @RestController
 @RequestMapping("/api/employees")
 public class EmployeeController {
