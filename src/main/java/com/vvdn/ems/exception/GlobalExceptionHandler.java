@@ -31,6 +31,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST,"Validation failed",req,fields);
     }
 
+    @ExceptionHandler(InvalidOperationException.class)
+    public ResponseEntity<ErrorResponse> badRequest(InvalidOperationException ex, HttpServletRequest req){
+        return build(HttpStatus.BAD_REQUEST,ex.getMessage(),req,null);
+    }
+
     private ResponseEntity<ErrorResponse> build(HttpStatus s, String msg, HttpServletRequest req, Map<String,String> fields){
         return ResponseEntity.status(s).body(new ErrorResponse(Instant.now(),s.value(),s.getReasonPhrase(),msg,req.getRequestURI(),fields));
     }

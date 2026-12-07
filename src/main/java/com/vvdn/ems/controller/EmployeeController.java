@@ -9,14 +9,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
-/*
-
-Clean up the search functionality in getByField() method in controller. Implement Specifications
-Write tests
-Clean up configuration and other files
-
- */
-
 @RestController
 @RequestMapping("/api/employees")
 public class EmployeeController {
@@ -37,9 +29,9 @@ public class EmployeeController {
     }
 
     @GetMapping
-    public ResponseEntity<List<EmployeeResponse>> getByField(
+    public ResponseEntity<List<EmployeeResponse>> getAll(
             @RequestParam(required = false) String name,
-            @RequestParam(required=false) String department,
+            @RequestParam(required = false) String department,
             @RequestParam(required=false) Double salary,
             @RequestParam(required=false) Double minSalary,
             @RequestParam(required=false) Double maxSalary

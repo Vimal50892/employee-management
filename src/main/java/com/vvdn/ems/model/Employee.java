@@ -1,9 +1,8 @@
 package com.vvdn.ems.model;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 public class Employee {
@@ -11,15 +10,25 @@ public class Employee {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String name;
-    private String department;
     private String email;
     private Double salary;
 
+    @ManyToOne(fetch= FetchType.LAZY)
+    @JoinColumn(name="department_id")
+    private Department department;
+
+    @ManyToMany
+    @JoinTable(
+            name="employee_projects",
+            joinColumns=@JoinColumn(name="employee_id"),
+            inverseJoinColumns=@JoinColumn(name="project_id")
+    )
+    private Set<Projects> projects=new HashSet<>();
+
     public Employee(){}
 
-    public Employee(String name,String department,String email,Double salary){
+    public Employee(String name,String email,Double salary){
         this.name=name;
-        this.department=department;
         this.email=email;
         this.salary=salary;
     }
@@ -40,11 +49,11 @@ public class Employee {
         this.name = name;
     }
 
-    public String getDepartment() {
+    public Department getDepartment() {
         return department;
     }
 
-    public void setDepartment(String department) {
+    public void setDepartment(Department department) {
         this.department = department;
     }
 
@@ -62,5 +71,9 @@ public class Employee {
 
     public void setSalary(Double salary) {
         this.salary = salary;
+    }
+
+    public Set<Projects> getProjects() {
+        return projects;
     }
 }
