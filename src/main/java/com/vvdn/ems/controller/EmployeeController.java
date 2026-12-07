@@ -39,7 +39,7 @@ public class EmployeeController {
     @GetMapping
     public ResponseEntity<List<EmployeeResponse>> getByField(
             @RequestParam(required = false) String name,
-            @RequestParam(required=false) String department,
+            @RequestParam(required = false) String department,
             @RequestParam(required=false) Double salary,
             @RequestParam(required=false) Double minSalary,
             @RequestParam(required=false) Double maxSalary
