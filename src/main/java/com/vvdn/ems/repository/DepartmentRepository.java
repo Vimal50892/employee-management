@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface DepartmentRepository extends JpaRepository<Department,Long> {
+    boolean existsByName(String name);
     Optional<Department> findDepartmentById(Long id);
     boolean existsDepartmentByNameAndIdNot(String name,Long id);
     Optional<Department> findDepartmentByName(String name);

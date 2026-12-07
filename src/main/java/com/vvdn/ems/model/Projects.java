@@ -41,4 +41,8 @@ public class Projects {
     public void setName(String name) {
         this.name = name;
     }
+
+    public Set<Employee> getEmployees() {
+        return employees;
+    }
 }

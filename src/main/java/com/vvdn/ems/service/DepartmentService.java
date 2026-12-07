@@ -12,9 +12,11 @@ import com.vvdn.ems.model.Department;
 import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class DepartmentService {
 
     DepartmentRepository departmentRepository;
@@ -27,6 +29,9 @@ public class DepartmentService {
         this.departmentMapper=departmentMapper;
         this.employeeMapper=employeeMapper;
         this.employeeRepository=employeeRepository;
+    }
+    public List<DepartmentResponse> getAll(){
+        return departmentMapper.toResponses(departmentRepository.findAll());
     }
     public DepartmentResponse getDepartmentById(Long id){
         return departmentMapper.entityToResponse(departmentRepository.findDepartmentById(id).orElseThrow(
@@ -42,12 +47,17 @@ public class DepartmentService {
         return employeeMapper.toResponses(departmentRepository.findEmployeesByDepartment(id));
     }
 
+    @Transactional
     public DepartmentResponse addDepartment(DepartmentRequest departmentRequest){
+        if(departmentRepository.existsByName(departmentRequest.name())){
+            throw new DuplicateResourceException("Department with that name already exists");
+        }
         Department department=departmentMapper.requestToEntity(departmentRequest);
         Department savedDepartment=departmentRepository.save(department);
         return departmentMapper.entityToResponse(savedDepartment);
     }
 
+    @Transactional
     public DepartmentResponse updateDepartment(Long id, DepartmentRequest departmentRequest) {
         Department department = departmentRepository.findDepartmentById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with ID:"+id)
@@ -60,6 +70,7 @@ public class DepartmentService {
         return departmentMapper.entityToResponse(savedDepartment);
     }
 
+    @Transactional
     public void deleteDepartment(Long id){
         Department department=departmentRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with ID:"+id)

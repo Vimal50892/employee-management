@@ -11,7 +11,7 @@ import java.util.List;
 
 /*
 
-Clean up the search functionality in getByField() method in controller. Implement Specifications
+Clean up the search functionality in getAll() method in controller. Implement Specifications
 Write tests
 Clean up configuration and other files
 
@@ -37,7 +37,7 @@ public class EmployeeController {
     }
 
     @GetMapping
-    public ResponseEntity<List<EmployeeResponse>> getByField(
+    public ResponseEntity<List<EmployeeResponse>> getAll(
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String department,
             @RequestParam(required=false) Double salary,

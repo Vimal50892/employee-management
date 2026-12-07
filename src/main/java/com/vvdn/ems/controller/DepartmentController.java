@@ -12,42 +12,47 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/department")
+@RequestMapping("/api/departments")
 public class DepartmentController {
-    DepartmentService departmentService;
+    private final DepartmentService departmentService;
 
     public DepartmentController(DepartmentService departmentService){
         this.departmentService=departmentService;
     }
 
+    @GetMapping
+    public ResponseEntity<List<DepartmentResponse>> getAll(){
+        return ResponseEntity.ok(departmentService.getAll());
+    }
+
     @GetMapping("/{id}")
-    ResponseEntity<DepartmentResponse> getById(@PathVariable Long id){
+    public ResponseEntity<DepartmentResponse> getById(@PathVariable Long id){
         return ResponseEntity.ok(departmentService.getDepartmentById(id));
     }
 
     @GetMapping("/name/{name}")
-    ResponseEntity<DepartmentResponse> getByName(@PathVariable String name){
+    public ResponseEntity<DepartmentResponse> getByName(@PathVariable String name){
         return ResponseEntity.ok(departmentService.getDepartmentByName(name));
     }
 
     @GetMapping("/{id}/employees")
-    ResponseEntity<List<EmployeeResponse>> getDepartmentEmployees(@PathVariable Long id){
+    public ResponseEntity<List<EmployeeResponse>> getDepartmentEmployees(@PathVariable Long id){
         return ResponseEntity.ok(departmentService.getEmployeesByDepartment(id));
     }
 
     @PostMapping
-    ResponseEntity<DepartmentResponse> addDepartment(@Valid @RequestBody DepartmentRequest departmentRequest){
+    public ResponseEntity<DepartmentResponse> addDepartment(@Valid @RequestBody DepartmentRequest departmentRequest){
         return new ResponseEntity<>(departmentService.addDepartment(departmentRequest),HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    ResponseEntity<DepartmentResponse> updateDepartment(@PathVariable Long id,@Valid @RequestBody DepartmentRequest departmentRequest){
+    public ResponseEntity<DepartmentResponse> updateDepartment(@PathVariable Long id,@Valid @RequestBody DepartmentRequest departmentRequest){
         return new ResponseEntity<>(departmentService.updateDepartment(id,departmentRequest),HttpStatus.OK);
     }
 
     @DeleteMapping("/{id}")
-    ResponseEntity<?> deleteDepartment(@PathVariable Long id){
+    public ResponseEntity<Void> deleteDepartment(@PathVariable Long id){
         departmentService.deleteDepartment(id);
-        return new ResponseEntity<>("Department deleted", HttpStatus.NO_CONTENT);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -28,11 +28,7 @@ public class EmployeeService {
     }
 
     public List<EmployeeResponse> findAll(){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findAll());
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employees found");
-        }
-        return employees;
+        return employeeMapper.toResponses(employeeRepository.findAll());
     }
 
     public EmployeeResponse findById(Long id){

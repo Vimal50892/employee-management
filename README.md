@@ -1,146 +1,81 @@
 # Employee Management System
 
-A REST API for managing employees and departments, built with Java, Spring Boot, Spring Data JPA, and MapStruct.
+A REST API for managing employees, departments, and projects, built with Java, Spring Boot, Spring Data JPA, and MapStruct.
 
-## Features
-
-- Create, retrieve, update, and delete employees
-- Create, retrieve, update, and delete departments
-- Assign employees to departments
-- Search employees by name or department and filter by salary
-- Return department and project details in employee responses
-- Create and update the database schema through Hibernate
-
-## Technology and requirements
+## Requirements and run
 
 - JDK 25
 - Spring Boot 4.2.0
-- Maven (or the included Maven Wrapper, `./mvnw`)
-- H2 for local development by default; PostgreSQL is supported through environment variables
+- Maven, or the included Maven Wrapper (`./mvnw`)
+- H2 by default; PostgreSQL is supported through environment variables
 
-## Run locally
-
-No database setup is required for a local run. If PostgreSQL connection variables are not set, the application uses an in-memory H2 database. Its data is cleared when the application stops.
+Start locally with the in-memory H2 database:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-On Windows, use `mvnw.cmd spring-boot:run`. If Maven is installed, you can use `mvn spring-boot:run` instead.
-
-The API base URL is `http://localhost:8080/api`.
-
-## Use PostgreSQL
-
-Create a database, for example:
-
-```sql
-CREATE DATABASE employee_management;
-```
-
-Set the connection variables before starting the application:
-
-```bash
-export PSQL_DB_URL=jdbc:postgresql://localhost:5432/employee_management
-export PSQL_DB_USER=postgres
-export PSQL_DB_PASSWORD=your_password
-./mvnw spring-boot:run
-```
-
-Configure the same variables in your IDE's run configuration when launching from the IDE. Hibernate uses `ddl-auto=update` to create or update the schema at startup.
+The API base URL is `http://localhost:8080/api`. H2 data is cleared when the application stops. To use PostgreSQL, create a database and set `PSQL_DB_URL`, `PSQL_DB_USER`, and `PSQL_DB_PASSWORD` before startup. Hibernate uses `ddl-auto=update`.
 
 ## API
+
+All entity collections use plural resource names: `/employees`, `/departments`, and `/projects`. Collection `GET` endpoints return an empty JSON array when there are no matching entities.
 
 ### Employees
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/employees` | List employees, optionally filtered |
-| `GET` | `/api/employees/{id}` | Get an employee by ID |
-| `POST` | `/api/employees` | Create an employee; returns `201 Created` |
+| `GET` | `/api/employees` | List all employees or filter by query parameters |
+| `GET` | `/api/employees/{id}` | Get one employee |
+| `POST` | `/api/employees` | Create an employee (`201 Created`) |
 | `PUT` | `/api/employees/{id}` | Update an employee |
-| `DELETE` | `/api/employees/{id}` | Delete an employee |
+| `DELETE` | `/api/employees/{id}` | Delete an employee (`204 No Content`) |
+| `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an employee to a project |
+| `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove an employee from a project |
 
-Employee request bodies require `name`, `email`, `departmentId`, and `salary`. The department must already exist.
+Employee request body:
 
 ```json
-{
-  "name": "Asha Nair",
-  "email": "asha.nair@example.com",
-  "departmentId": 1,
-  "salary": 85000.0
-}
+{"name":"Asha Nair","email":"asha.nair@example.com","departmentId":1,"salary":85000.0}
 ```
 
-Employee responses include `id`, `name`, `email`, `departmentId`, `departmentName`, `projectNames`, and `salary`.
+The referenced department must exist and email addresses must be unique. Employee responses include department identifiers and name, project names, and salary.
 
-`GET /api/employees` supports these optional query parameters:
-
-| Parameter | Behavior |
-| --- | --- |
-| `name` | Case-insensitive partial match |
-| `department` | Case-insensitive partial match on department name |
-| `salary` | Exact salary match |
-| `minSalary` | Salary greater than the supplied value |
-| `maxSalary` | Salary less than the supplied value |
-| `minSalary` and `maxSalary` | Salary within the range, inclusive |
-
-If more than one filter is supplied, only the first matching filter is applied, in this order: `name`, `department`, `salary`, then salary bounds.
-
-```bash
-curl 'http://localhost:8080/api/employees'
-curl 'http://localhost:8080/api/employees?name=asha'
-curl 'http://localhost:8080/api/employees?department=engineering'
-curl 'http://localhost:8080/api/employees?minSalary=50000&maxSalary=100000'
-```
+`GET /api/employees` accepts optional filters. Name and department are case-insensitive partial matches; salary is exact; `minSalary` and `maxSalary` select salary boundaries (both together are inclusive). If multiple filters are provided, the first matching filter is used in this order: name, department, salary, salary bounds.
 
 ### Departments
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/department/{id}` | Get a department by ID |
-| `GET` | `/api/department/name/{name}` | Get a department by name |
-| `GET` | `/api/department/{id}/employees` | List employees in a department |
-| `POST` | `/api/department` | Create a department; returns `201 Created` |
-| `PUT` | `/api/department/{id}` | Rename a department |
-| `DELETE` | `/api/department/{id}` | Delete a department if it has no employees |
+| `GET` | `/api/departments` | List all departments |
+| `GET` | `/api/departments/{id}` | Get one department |
+| `GET` | `/api/departments/name/{name}` | Find a department by exact name |
+| `GET` | `/api/departments/{id}/employees` | List employees in a department |
+| `POST` | `/api/departments` | Create a department (`201 Created`) |
+| `PUT` | `/api/departments/{id}` | Rename a department |
+| `DELETE` | `/api/departments/{id}` | Delete a department with no employees (`204 No Content`) |
 
-Department request bodies contain a nonblank `name`:
+Department request body: `{"name":"Engineering"}`. Names must be nonblank and unique.
 
-```json
-{"name":"Engineering"}
-```
+### Projects
 
-Example employee creation:
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/projects` | List all projects |
+| `GET` | `/api/projects/{id}` | Get one project |
+| `POST` | `/api/projects` | Create a project (`201 Created`) |
+| `PUT` | `/api/projects/{id}` | Rename a project |
+| `DELETE` | `/api/projects/{id}` | Delete a project with no assigned employees (`204 No Content`) |
 
-```bash
-curl -X POST 'http://localhost:8080/api/employees' \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Asha Nair","email":"asha.nair@example.com","departmentId":1,"salary":85000.0}'
-```
+Project request body: `{"name":"Payroll Modernization"}`.
+
+## Errors
+
+Errors use a JSON response containing a timestamp, HTTP status, message, request path, and optional field validation details. Missing resources return `404`, duplicate resources return `409`, invalid operations return `400`, and invalid request fields return `400`.
 
 ## Build and test
 
 ```bash
 ./mvnw clean package
 ./mvnw test
-```
-
-To run the packaged application:
-
-```bash
-java -jar target/employee-management-0.0.1-SNAPSHOT.jar
-```
-
-## Project layout
-
-```text
-src/main/java/com/vvdn/ems/
-├── controller/   # HTTP endpoints
-├── dto/           # Request and response types
-├── mapper/        # MapStruct entity/DTO mappings
-├── model/         # JPA entities
-├── repository/    # Spring Data persistence queries
-└── service/       # Application operations
-src/main/resources/application.properties
 ```
