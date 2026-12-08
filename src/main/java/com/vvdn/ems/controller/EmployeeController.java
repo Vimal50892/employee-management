@@ -2,11 +2,16 @@ package com.vvdn.ems.controller;
 
 import com.vvdn.ems.dto.EmployeeRequest;
 import com.vvdn.ems.dto.EmployeeResponse;
+import com.vvdn.ems.dto.PageResponse;
 import com.vvdn.ems.service.EmployeeService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @RestController
@@ -29,38 +34,36 @@ public class EmployeeController {
     }
 
     @GetMapping
-    public ResponseEntity<List<EmployeeResponse>> getAll(
-            @RequestParam(required = false) String name,
-            @RequestParam(required = false) String department,
-            @RequestParam(required=false) Double salary,
-            @RequestParam(required=false) Double minSalary,
-            @RequestParam(required=false) Double maxSalary
+    public ResponseEntity<PageResponse<EmployeeResponse>> getAll(
+            @RequestParam(required=false) String name,
+            @RequestParam(required=false) Long departmentId,
+            @PageableDefault(
+                size=10, sort="name", direction= Sort.Direction.ASC
+            ) Pageable pageable
     ){
-        if(name!=null) {
-            List<EmployeeResponse> employees=employeeService.findByName(name);
-            return new ResponseEntity<>(employees,HttpStatus.OK);
-        }
-        if(department!=null) {
-            List<EmployeeResponse> employees=employeeService.findByDept(department);
-            return new ResponseEntity<>(employees,HttpStatus.OK);
-        }
-        if(salary!=null) {
-            List<EmployeeResponse> employees=employeeService.findBySalary(salary);
-            return new ResponseEntity<>(employees,HttpStatus.OK);
-        }
-        if(minSalary!=null && maxSalary!=null){
-            List<EmployeeResponse> employees=employeeService.findBySalaryBetween(minSalary,maxSalary);
-            return new ResponseEntity<>(employees,HttpStatus.OK);
-        }
-        else if(minSalary!=null){
-            List<EmployeeResponse> employees=employeeService.findBySalaryMoreThan(minSalary);
-            return new ResponseEntity<>(employees,HttpStatus.OK);
-        }
-        else if(maxSalary!=null){
-            List<EmployeeResponse> employees=employeeService.findBySalaryLessThan(maxSalary);
-            return new ResponseEntity<>(employees,HttpStatus.OK);
-        }
-        return new ResponseEntity<>(employeeService.findAll(),HttpStatus.OK);
+        return new ResponseEntity<>(employeeService.getEmployees(name,departmentId,pageable),HttpStatus.OK);
+    }
+
+    @GetMapping("/salaryRange")
+    public ResponseEntity<List<EmployeeResponse>> getBySalaryRange(
+            @RequestParam(required=false) Double minSalary,@RequestParam(required=false) Double maxSalary
+    ){
+        return new ResponseEntity<>(employeeService.findBySalaryBetween(minSalary,maxSalary),HttpStatus.OK);
+    }
+
+    @GetMapping("/salaryMin")
+    public ResponseEntity<List<EmployeeResponse>> getByMinSalary(@RequestParam(required=false) Double minSalary){
+        return new ResponseEntity<>(employeeService.findBySalaryMoreThan(minSalary),HttpStatus.OK);
+    }
+
+    @GetMapping("/salaryMax")
+    public ResponseEntity<List<EmployeeResponse>> getBeMaxSalary(@RequestParam(required=false) Double maxSalary){
+        return new ResponseEntity<>(employeeService.findBySalaryLessThan(maxSalary),HttpStatus.OK);
+    }
+
+    @GetMapping("/salary")
+    public ResponseEntity<List<EmployeeResponse>> getBySalary(@RequestParam(required=false) Double salary){
+        return new ResponseEntity<>(employeeService.findBySalary(salary),HttpStatus.OK);
     }
 
     @PostMapping

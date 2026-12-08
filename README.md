@@ -25,8 +25,12 @@ All entity collections use plural resource names: `/employees`, `/departments`, 
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/employees` | List all employees or filter by query parameters |
+| `GET` | `/api/employees` | List employees with optional name/department filters and pagination |
 | `GET` | `/api/employees/{id}` | Get one employee |
+| `GET` | `/api/employees/salary?salary={salary}` | Find employees with an exact salary |
+| `GET` | `/api/employees/salaryMin?minSalary={amount}` | Find employees above a salary |
+| `GET` | `/api/employees/salaryMax?maxSalary={amount}` | Find employees below a salary |
+| `GET` | `/api/employees/salaryRange?minSalary={amount}&maxSalary={amount}` | Find employees in an inclusive salary range |
 | `POST` | `/api/employees` | Create an employee (`201 Created`) |
 | `PUT` | `/api/employees/{id}` | Update an employee |
 | `DELETE` | `/api/employees/{id}` | Delete an employee (`204 No Content`) |
@@ -41,7 +45,26 @@ Employee request body:
 
 The referenced department must exist and email addresses must be unique. Employee responses include department identifiers and name, project names, and salary.
 
-`GET /api/employees` accepts optional filters. Name and department are case-insensitive partial matches; salary is exact; `minSalary` and `maxSalary` select salary boundaries (both together are inclusive). If multiple filters are provided, the first matching filter is used in this order: name, department, salary, salary bounds.
+`GET /api/employees` accepts optional `name` (case-insensitive partial match) and `departmentId` (exact match) filters. It supports Spring Data pagination and sorting through `page`, `size`, and `sort` query parameters. Page numbering starts at `0`; the default is `page=0`, `size=10`, sorted by `name` ascending, and the maximum page size is `100`. For example:
+
+```text
+GET /api/employees?name=ra&departmentId=2&page=0&size=10&sort=name,asc
+```
+
+The response is an object containing the employee `content` and pagination metadata:
+
+```json
+{
+  "content": [{"id": 1, "name": "Asha Nair", "departmentId": 2, "departmentName": "Engineering", "email": "asha.nair@example.com", "projectNames": [], "salary": 85000.0}],
+  "page": 0,
+  "size": 10,
+  "totalElements": 1,
+  "totalPages": 1,
+  "last": true
+}
+```
+
+Salary searches use the separate endpoints listed above. The salary range is inclusive.
 
 ### Departments
 

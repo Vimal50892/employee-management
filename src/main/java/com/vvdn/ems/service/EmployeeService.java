@@ -3,6 +3,7 @@ package com.vvdn.ems.service;
 
 import com.vvdn.ems.dto.EmployeeRequest;
 import com.vvdn.ems.dto.EmployeeResponse;
+import com.vvdn.ems.dto.PageResponse;
 import com.vvdn.ems.exception.DuplicateResourceException;
 import com.vvdn.ems.exception.ResourceNotFoundException;
 import com.vvdn.ems.mapper.EmployeeMapper;
@@ -10,9 +11,11 @@ import com.vvdn.ems.model.Department;
 import com.vvdn.ems.model.Employee;
 import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @Service
@@ -27,32 +30,31 @@ public class EmployeeService {
         this.departmentRepository=departmentRepository;
     }
 
-    public List<EmployeeResponse> findAll(){
-        return employeeMapper.toResponses(employeeRepository.findAll());
+    public PageResponse<EmployeeResponse> getEmployees(String name, Long departmentId, Pageable pageable){
+        Page<Employee> employees;
+        if(name!=null && departmentId!=null){
+            employees=employeeRepository.findByNameContainingIgnoreCaseAndDepartmentId(name,departmentId,pageable);
+        }
+        else if(name!=null){
+            employees=employeeRepository.findByNameContainingIgnoreCase(name,pageable);
+        }
+        else if(departmentId!=null){
+            employees=employeeRepository.findByDepartmentId(departmentId,pageable);
+        }
+        else{
+            employees=employeeRepository.findAll(pageable);
+        }
+        return PageResponse.of(employees,employeeMapper::toResponse);
     }
 
     public EmployeeResponse findById(Long id){
-        return employeeMapper.toResponse(employeeRepository.getEmployeesById(id).orElseThrow(
-                ()-> new ResourceNotFoundException("Employee not found with ID:"+id)
+        return employeeMapper.toResponse(employeeRepository.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("No employee found for ID="+id)
         ));
     }
 
-    public List<EmployeeResponse> findByName(String name){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.getEmployeesByNameContainingIgnoreCase(name));
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employee found for name:"+name);
-        }
-        return employees;
-    }
-    public List<EmployeeResponse> findByDept(String department){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.getEmployeesByDepartment_NameContainingIgnoreCase(department));
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employee found for Department:"+department);
-        }
-        return employees;
-    }
     public List<EmployeeResponse> findBySalary(Double salary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.getEmployeesBySalary(salary));
+        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalary(salary));
         if(employees.isEmpty()){
             throw new ResourceNotFoundException("No employee found for Salary="+salary);
         }
@@ -81,7 +83,7 @@ public class EmployeeService {
         Department department = departmentRepository.findById(newEmployee.departmentId()).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with ID:"+newEmployee.departmentId())
         );
-        if(employeeRepository.existsEmployeeByEmailAndIdNot(newEmployee.email(),id)){
+        if(employeeRepository.existsByEmailAndIdNot(newEmployee.email(),id)){
             throw new DuplicateResourceException("Employee with same Email already exist");
         }
         employeeMapper.updateEntity(newEmployee, employee);
@@ -99,7 +101,7 @@ public class EmployeeService {
     }
 
     public List<EmployeeResponse> findBySalaryLessThan(Double maxSalary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.getEmployeesBySalaryLessThan(maxSalary));
+        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalaryLessThan(maxSalary));
         if(employees.isEmpty()){
             throw new ResourceNotFoundException("No employee found for Salary<"+maxSalary);
         }
@@ -107,7 +109,7 @@ public class EmployeeService {
     }
 
     public List<EmployeeResponse> findBySalaryMoreThan(Double minSalary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.getEmployeesBySalaryGreaterThan(minSalary));
+        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalaryGreaterThan(minSalary));
         if(employees.isEmpty()){
             throw new ResourceNotFoundException("No employee found for Salary>"+minSalary);
         }
@@ -115,7 +117,7 @@ public class EmployeeService {
     }
 
     public List<EmployeeResponse> findBySalaryBetween(Double minSalary,Double maxSalary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.getEmployeesBySalaryBetween(minSalary,maxSalary));
+        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalaryBetween(minSalary,maxSalary));
         if(employees.isEmpty()){
             throw new ResourceNotFoundException("No employee found with salary in range:("+minSalary+","+maxSalary+")");
         }
