@@ -7,15 +7,60 @@ A REST API for managing employees, departments, and projects, built with Java, S
 - JDK 25
 - Spring Boot 4.2.0
 - Maven, or the included Maven Wrapper (`./mvnw`)
-- H2 by default; PostgreSQL is supported through environment variables
+- PostgreSQL
 
-Start locally with the in-memory H2 database:
+The `dev` profile is active by default and connects to PostgreSQL at
+`jdbc:postgresql://localhost:5432/employee_management`. Start PostgreSQL and
+create the `employee_management` database before running the application:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-The API base URL is `http://localhost:8080/api`. H2 data is cleared when the application stops. To use PostgreSQL, create a database and set `PSQL_DB_URL`, `PSQL_DB_USER`, and `PSQL_DB_PASSWORD` before startup. Hibernate uses `ddl-auto=update`.
+The API base URL is `http://localhost:8080/api`.
+
+### Profiles and logging
+
+The base configuration in `application.yml` sets port `8080`, enables JPA
+schema validation, and activates the `dev` profile by default. The `dev`
+profile connects to the local PostgreSQL database, enables SQL output, writes
+application package logs at `DEBUG`, and writes logs to `logs/ems-dev.log`.
+
+To use the `prod` profile, configure `PSQL_DB_URL`, `PSQL_DB_USERNAME`, and
+`PSQL_DB_PASSWORD`, then start the app with:
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=prod
+```
+
+The `prod` profile logs at `INFO` and writes to `logs/ems-prod.log`. You can
+also select a profile when running the packaged application with
+`--spring.profiles.active=prod`.
+
+## Database migrations
+
+Flyway applies schema changes at startup. Versioned PostgreSQL migration files
+live in `src/main/resources/db/migration` and use names such as
+`V1__create_employee_schema.sql`. The initial migration creates the department,
+employee, project, and employee-project tables. Hibernate is configured with
+`ddl-auto=validate`, so it checks the schema created by Flyway rather than
+changing it.
+
+The target database must exist. On its first startup, the database should not
+already contain these application tables; Flyway creates them and records the
+applied version in `flyway_schema_history`. Keep using that database for later
+starts. Flyway applies only new migrations.
+
+When changing the entity model, add a new migration (for example,
+`V2__add_employee_status.sql`) with the corresponding SQL change. Do not edit a
+migration that has already run. Normal application inserts and updates belong
+in application code; migrations can include data changes when needed to
+transform existing records or seed required reference data.
+
+If the database already has an application schema or data, do not run the
+initial create-tables migration against it as-is. Back up the database and
+baseline or otherwise reconcile its schema with Flyway before starting the
+application.
 
 ## API
 
