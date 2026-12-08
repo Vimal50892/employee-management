@@ -11,6 +11,8 @@ import com.vvdn.ems.model.Employee;
 import com.vvdn.ems.model.Projects;
 import com.vvdn.ems.repository.EmployeeRepository;
 import com.vvdn.ems.repository.ProjectRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +25,7 @@ public class ProjectService {
     private final EmployeeRepository employeeRepository;
     private final ProjectMapper projectMapper;
     private final EmployeeMapper employeeMapper;
+    private final Logger log= LoggerFactory.getLogger(ProjectService.class);
 
     public ProjectService(ProjectRepository projectRepository, EmployeeRepository employeeRepository,
                           ProjectMapper projectMapper, EmployeeMapper employeeMapper) {
@@ -42,6 +45,7 @@ public class ProjectService {
 
     @Transactional
     public ProjectResponse create(ProjectRequest request) {
+        log.info("Created project with Name={}",request.name());
         return projectMapper.toResponse(projectRepository.save(projectMapper.toEntity(request)));
     }
 
@@ -49,6 +53,7 @@ public class ProjectService {
     public ProjectResponse update(Long id, ProjectRequest request) {
         Projects project = findProject(id);
         projectMapper.updateEntity(request, project);
+        log.info("Updated project with ID={}",id);
         return projectMapper.toResponse(projectRepository.save(project));
     }
 
@@ -59,6 +64,7 @@ public class ProjectService {
             throw new InvalidOperationException("Cannot delete a project while employees are assigned to it");
         }
         projectRepository.delete(project);
+        log.info("Deleted project with ID={}",id);
     }
 
     @Transactional
@@ -66,6 +72,7 @@ public class ProjectService {
         Employee employee = findEmployee(employeeId);
         Projects project = findProject(projectId);
         employee.getProjects().add(project);
+        log.info("Assigned employee with ID={} to project with ID={}",employeeId,projectId);
         return employeeMapper.toResponse(employee);
     }
 
@@ -74,6 +81,7 @@ public class ProjectService {
         Employee employee = findEmployee(employeeId);
         Projects project = findProject(projectId);
         employee.getProjects().remove(project);
+        log.info("Removed employee with ID={} from project with ID={}",employeeId,projectId);
         return employeeMapper.toResponse(employee);
     }
 

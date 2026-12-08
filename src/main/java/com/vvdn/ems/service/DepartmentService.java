@@ -11,6 +11,8 @@ import com.vvdn.ems.mapper.EmployeeMapper;
 import com.vvdn.ems.model.Department;
 import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -19,10 +21,11 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class DepartmentService {
 
-    DepartmentRepository departmentRepository;
-    DepartmentMapper departmentMapper;
-    EmployeeMapper employeeMapper;
-    EmployeeRepository employeeRepository;
+    private final DepartmentRepository departmentRepository;
+    private final DepartmentMapper departmentMapper;
+    private final EmployeeMapper employeeMapper;
+    private final EmployeeRepository employeeRepository;
+    private static final Logger log= LoggerFactory.getLogger(DepartmentService.class);
 
     public DepartmentService(DepartmentRepository departmentRepository, DepartmentMapper departmentMapper, EmployeeMapper employeeMapper, EmployeeRepository employeeRepository){
         this.departmentRepository=departmentRepository;
@@ -54,6 +57,7 @@ public class DepartmentService {
         }
         Department department=departmentMapper.requestToEntity(departmentRequest);
         Department savedDepartment=departmentRepository.save(department);
+        log.info("Saved department with ID={}",savedDepartment.getId());
         return departmentMapper.entityToResponse(savedDepartment);
     }
 
@@ -67,6 +71,7 @@ public class DepartmentService {
         }
         departmentMapper.updateEntity(departmentRequest, department);
         Department savedDepartment = departmentRepository.save(department);
+        log.info("Updated department with ID={}",savedDepartment.getId());
         return departmentMapper.entityToResponse(savedDepartment);
     }
 
@@ -79,5 +84,6 @@ public class DepartmentService {
             throw new InvalidOperationException("Cannot delete departments as employees are assigned to it");
         }
         departmentRepository.delete(department);
+        log.info("Deleted department with ID={}",id);
     }
 }

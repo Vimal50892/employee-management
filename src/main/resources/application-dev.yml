@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/employee_management
+    username: postgres
+    password: vimal
+  jpa:
+    show-sql: true
+logging:
+  level:
+    com.vvdn.ems: DEBUG
+  file:
+    name: logs/ems-dev.log

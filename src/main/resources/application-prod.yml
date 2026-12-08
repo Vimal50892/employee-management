@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: ${PSQL_DB_URL}
+    username: ${PSQL_DB_USERNAME}
+    password: ${PSQL_DB_PASSWORD}
+logging:
+  level:
+    root: INFO
+  file:
+    name: logs/ems-prod.log
