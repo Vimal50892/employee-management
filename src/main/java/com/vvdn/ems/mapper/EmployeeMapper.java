@@ -19,11 +19,9 @@ public interface EmployeeMapper {
     EmployeeResponse toResponse(Employee employee);
     @Mapping(target = "department", ignore = true)
     Employee toEntity(EmployeeRequest employeeRequest);
-    Employee ResponsetoEntity(EmployeeResponse employeeResponse);
     List<EmployeeResponse> toResponses(List<Employee> employee);
     @Mapping(target = "department", ignore = true)
     void updateEntity(EmployeeRequest employeeRequest,@MappingTarget Employee employee);
-
     default List<String> toProjectNames(Set<Projects> projects) {
         return projects.stream().map(Projects::getName).toList();
     }
