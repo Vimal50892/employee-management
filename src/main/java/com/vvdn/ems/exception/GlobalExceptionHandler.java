@@ -9,6 +9,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import javax.naming.AuthenticationException;
+import org.springframework.security.access.AccessDeniedException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -44,6 +46,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidOperationException.class)
     public ResponseEntity<ErrorResponse> badRequest(InvalidOperationException ex, HttpServletRequest req){
         return build(HttpStatus.BAD_REQUEST,ex.getMessage(),req,null);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> authentication(AuthenticationException ex,HttpServletRequest req){
+        return build(HttpStatus.UNAUTHORIZED,"Invalid username or password",req,null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> accessDenied(AccessDeniedException ex,HttpServletRequest req){
+        return build(HttpStatus.FORBIDDEN,"Access denied",req,null);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus s, String msg, HttpServletRequest req, Map<String,String> fields){

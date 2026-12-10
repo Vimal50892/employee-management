@@ -10,3 +10,6 @@ logging:
     com.vvdn.ems: DEBUG
   file:
     name: logs/ems-dev.log
+app:
+  jwt-secret: vCT7ZkLxRfpj0i6Bi90gvZqR/jt2NciBrg6GwWI4zT0=
+  jwt-expiration-ms: 3600000

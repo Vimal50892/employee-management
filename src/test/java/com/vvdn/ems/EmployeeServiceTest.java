@@ -9,6 +9,7 @@ import com.vvdn.ems.model.Department;
 import com.vvdn.ems.model.Employee;
 import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
+import com.vvdn.ems.security.JwtService;
 import com.vvdn.ems.service.EmployeeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.security.test.context.support.WithMockUser;
 
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +37,10 @@ class EmployeeServiceTest {
     @Mock DepartmentRepository departmentRepository;
     @Mock EmployeeMapper employeeMapper;
     @InjectMocks EmployeeService service;
+    @MockitoBean
+    JwtService jwtService;
+    @MockitoBean
+    UserDetailsService userDetailsService;
 
     private Employee employee;
     private Department department;
@@ -50,7 +58,7 @@ class EmployeeServiceTest {
         request = new EmployeeRequest("Vimal", "vimal@example.com", 2L, 70000D);
     }
 
-    @Test void getEmployees_withoutFilters_returnsPage() {
+    @Test @WithMockUser void getEmployees_withoutFilters_returnsPage() {
         var pageable = PageRequest.of(0, 10);
         when(employeeRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(employee)));
         when(employeeMapper.toResponse(employee)).thenReturn(response);
@@ -59,87 +67,87 @@ class EmployeeServiceTest {
         verify(employeeRepository).findAll(pageable);
     }
 
-    @Test void getEmployees_withBothFilters_returnsPage() {
+    @Test @WithMockUser void getEmployees_withBothFilters_returnsPage() {
         var pageable = PageRequest.of(0, 10);
         when(employeeRepository.findByNameContainingIgnoreCaseAndDepartmentId("vim", 2L, pageable)).thenReturn(new PageImpl<>(List.of(employee)));
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.getEmployees("vim", 2L, pageable).content()).containsExactly(response);
     }
 
-    @Test void getEmployees_withNameFilter_returnsPage() {
+    @Test @WithMockUser void getEmployees_withNameFilter_returnsPage() {
         var pageable = PageRequest.of(0, 10);
         when(employeeRepository.findByNameContainingIgnoreCase("vim", pageable)).thenReturn(new PageImpl<>(List.of(employee)));
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.getEmployees("vim", null, pageable).content()).containsExactly(response);
     }
 
-    @Test void getEmployees_withDepartmentFilter_returnsPage() {
+    @Test @WithMockUser void getEmployees_withDepartmentFilter_returnsPage() {
         var pageable = PageRequest.of(0, 10);
         when(employeeRepository.findByDepartmentId(2L, pageable)).thenReturn(new PageImpl<>(List.of(employee)));
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.getEmployees(null, 2L, pageable).content()).containsExactly(response);
     }
 
-    @Test void findById_returnsEmployee_whenFound() {
+    @Test @WithMockUser void findById_returnsEmployee_whenFound() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.findById(1L)).isEqualTo(response);
     }
 
-    @Test void findById_throws_whenMissing() {
+    @Test @WithMockUser void findById_throws_whenMissing() {
         when(employeeRepository.findById(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.findById(99L)).isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("99");
     }
 
-    @Test void findBySalary_returnsEmployees() {
+    @Test @WithMockUser void findBySalary_returnsEmployees() {
         when(employeeRepository.findBySalary(70000D)).thenReturn(List.of(employee));
         when(employeeMapper.toResponses(List.of(employee))).thenReturn(List.of(response));
         assertThat(service.findBySalary(70000D)).containsExactly(response);
     }
 
-    @Test void findBySalary_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalary_throwsWhenNoEmployees() {
         when(employeeRepository.findBySalary(70000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
         assertThatThrownBy(() -> service.findBySalary(70000D)).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void findBySalaryLessThan_returnsEmployees() {
+    @Test @WithMockUser void findBySalaryLessThan_returnsEmployees() {
         when(employeeRepository.findBySalaryLessThan(80000D)).thenReturn(List.of(employee));
         when(employeeMapper.toResponses(List.of(employee))).thenReturn(List.of(response));
         assertThat(service.findBySalaryLessThan(80000D)).containsExactly(response);
     }
 
-    @Test void findBySalaryLessThan_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalaryLessThan_throwsWhenNoEmployees() {
         when(employeeRepository.findBySalaryLessThan(80000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
         assertThatThrownBy(() -> service.findBySalaryLessThan(80000D)).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void findBySalaryMoreThan_returnsEmployees() {
+    @Test @WithMockUser void findBySalaryMoreThan_returnsEmployees() {
         when(employeeRepository.findBySalaryGreaterThan(60000D)).thenReturn(List.of(employee));
         when(employeeMapper.toResponses(List.of(employee))).thenReturn(List.of(response));
         assertThat(service.findBySalaryMoreThan(60000D)).containsExactly(response);
     }
 
-    @Test void findBySalaryMoreThan_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalaryMoreThan_throwsWhenNoEmployees() {
         when(employeeRepository.findBySalaryGreaterThan(60000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
         assertThatThrownBy(() -> service.findBySalaryMoreThan(60000D)).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void findBySalaryBetween_returnsEmployees() {
+    @Test @WithMockUser void findBySalaryBetween_returnsEmployees() {
         when(employeeRepository.findBySalaryBetween(60000D, 80000D)).thenReturn(List.of(employee));
         when(employeeMapper.toResponses(List.of(employee))).thenReturn(List.of(response));
         assertThat(service.findBySalaryBetween(60000D, 80000D)).containsExactly(response);
     }
 
-    @Test void findBySalaryBetween_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalaryBetween_throwsWhenNoEmployees() {
         when(employeeRepository.findBySalaryBetween(60000D, 80000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
         assertThatThrownBy(() -> service.findBySalaryBetween(60000D, 80000D)).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void saveEmployee_savesWhenDepartmentExistsAndEmailIsUnique() {
+    @Test @WithMockUser void saveEmployee_savesWhenDepartmentExistsAndEmailIsUnique() {
         Employee mapped = new Employee(); mapped.setEmail(request.email());
         when(employeeMapper.toEntity(request)).thenReturn(mapped);
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
@@ -150,14 +158,14 @@ class EmployeeServiceTest {
         assertThat(mapped.getDepartment()).isEqualTo(department);
     }
 
-    @Test void saveEmployee_throwsWhenDepartmentMissing() {
+    @Test @WithMockUser void saveEmployee_throwsWhenDepartmentMissing() {
         when(employeeMapper.toEntity(request)).thenReturn(new Employee());
         when(departmentRepository.findById(2L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.saveEmployee(request)).isInstanceOf(ResourceNotFoundException.class);
         verify(employeeRepository, never()).save(any());
     }
 
-    @Test void saveEmployee_throwsWhenEmailExists() {
+    @Test @WithMockUser void saveEmployee_throwsWhenEmailExists() {
         Employee mapped = new Employee(); mapped.setEmail(request.email());
         when(employeeMapper.toEntity(request)).thenReturn(mapped);
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
@@ -166,7 +174,7 @@ class EmployeeServiceTest {
         verify(employeeRepository, never()).save(any());
     }
 
-    @Test void updateEmployee_updatesWhenValid() {
+    @Test @WithMockUser void updateEmployee_updatesWhenValid() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
         when(employeeRepository.existsByEmailAndIdNot(request.email(), 1L)).thenReturn(false);
@@ -176,18 +184,18 @@ class EmployeeServiceTest {
         verify(employeeMapper).updateEntity(request, employee);
     }
 
-    @Test void updateEmployee_throwsWhenEmployeeMissing() {
+    @Test @WithMockUser void updateEmployee_throwsWhenEmployeeMissing() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.updateEmployee(1L, request)).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void updateEmployee_throwsWhenDepartmentMissing() {
+    @Test @WithMockUser void updateEmployee_throwsWhenDepartmentMissing() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(departmentRepository.findById(2L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.updateEmployee(1L, request)).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void updateEmployee_throwsWhenEmailBelongsToAnotherEmployee() {
+    @Test @WithMockUser void updateEmployee_throwsWhenEmailBelongsToAnotherEmployee() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
         when(employeeRepository.existsByEmailAndIdNot(request.email(), 1L)).thenReturn(true);
@@ -195,13 +203,13 @@ class EmployeeServiceTest {
         verify(employeeRepository, never()).save(any());
     }
 
-    @Test void deleteEmployee_deletesWhenFound() {
+    @Test @WithMockUser(roles="ADMIN") void deleteEmployee_deletesWhenFound() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         service.deleteEmployee(1L);
         verify(employeeRepository).deleteById(1L);
     }
 
-    @Test void deleteEmployee_throwsWhenMissing() {
+    @Test @WithMockUser(roles="ADMIN") void deleteEmployee_throwsWhenMissing() {
         when(employeeRepository.findById(1L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.deleteEmployee(1L)).isInstanceOf(ResourceNotFoundException.class);
         verify(employeeRepository, never()).deleteById(any());

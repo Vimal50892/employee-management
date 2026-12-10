@@ -6,11 +6,14 @@ import com.vvdn.ems.dto.PageResponse;
 import com.vvdn.ems.exception.DuplicateResourceException;
 import com.vvdn.ems.exception.ResourceNotFoundException;
 import com.vvdn.ems.service.EmployeeService;
+import com.vvdn.ems.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -21,9 +24,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(EmployeeController.class)
+@WithMockUser
 class EmployeeControllerTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean EmployeeService service;
+    @MockitoBean JwtService jwtService;
+    @MockitoBean(name = "appUserDetailsService") UserDetailsService userDetailsService;
 
     private EmployeeResponse employee() {
         return new EmployeeResponse(1L, "Vimal", 1L, "Cloud", "vimal@example.com", List.of(), 70000D);
@@ -123,12 +129,12 @@ class EmployeeControllerTest {
                 .andExpect(status().isNotFound());
     }
 
-    @Test void delete_returns204() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void delete_returns204() throws Exception {
         doNothing().when(service).deleteEmployee(1L);
         mockMvc.perform(delete("/api/employees/1")).andExpect(status().isNoContent());
     }
 
-    @Test void delete_returns404WhenMissing() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void delete_returns404WhenMissing() throws Exception {
         doThrow(new ResourceNotFoundException("Employee not found with ID:99")).when(service).deleteEmployee(99L);
         mockMvc.perform(delete("/api/employees/99")).andExpect(status().isNotFound());
     }
