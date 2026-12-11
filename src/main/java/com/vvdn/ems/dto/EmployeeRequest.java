@@ -2,6 +2,7 @@ package com.vvdn.ems.dto;
 
 import jakarta.validation.constraints.*;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
 
 @Schema(description = "Employee creation or update request")
 public record EmployeeRequest(
@@ -19,5 +20,11 @@ public record EmployeeRequest(
         @Schema(description = "Employee salary", example = "75000.0", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message="Salary cannot be blank")
         @PositiveOrZero(message="Salary cannot be negative")
-        Double salary
-) {}
+        Double salary,
+        @Schema(description = "IDs of projects assigned to the employee", example = "[1, 2]")
+        List<@NotNull @Positive Long> projectIds
+) {
+    public EmployeeRequest(String name, String email, Long departmentId, Double salary) {
+        this(name, email, departmentId, salary, null);
+    }
+}

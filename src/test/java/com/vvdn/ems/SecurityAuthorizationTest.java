@@ -36,7 +36,7 @@ class SecurityAuthorizationTest {
     static class WebSecurityTestConfiguration {}
 
     @Test void protectedEndpoint_rejectsAnonymousUser() throws Exception {
-        mvc.perform(get("/api/employees/1")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/employees/1")).andExpect(status().isUnauthorized());
         verifyNoInteractions(employeeService);
     }
 
