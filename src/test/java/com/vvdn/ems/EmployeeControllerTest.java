@@ -57,6 +57,21 @@ class EmployeeControllerTest {
         verify(service).getEmployees(eq("vim"), eq(2L), any());
     }
 
+    @Test void getAll_withNameFilter_returnsPaginatedEmployeeMatches() throws Exception {
+        when(service.getEmployees(eq("vim"), isNull(), any()))
+                .thenReturn(new PageResponse<>(List.of(employee()), 0, 10, 1, 1, true));
+
+        mockMvc.perform(get("/api/employees").param("name", "vim")
+                        .param("page", "0").param("size", "10").param("sort", "name,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Vimal"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.last").value(true));
+
+        verify(service).getEmployees(eq("vim"), isNull(), any());
+    }
+
     @Test void getBySalaryRange_returns200() throws Exception {
         when(service.findBySalaryBetween(60000D, 80000D)).thenReturn(List.of(employee()));
         mockMvc.perform(get("/api/employees/salaryRange").param("minSalary", "60000").param("maxSalary", "80000"))
