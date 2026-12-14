@@ -4,12 +4,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,6 +26,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> generalException(Exception ex,HttpServletRequest req){
         log.error("Unexpected error occurred while processing {} {}",req.getMethod(), req.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR,"An unexpected error occurred",req,null);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> badJson(HttpMessageNotReadableException ex,HttpServletRequest req){
+        return build(HttpStatus.BAD_REQUEST,"Broken JSON",req,null);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> invalidApiEndpoint(MethodArgumentTypeMismatchException ex,HttpServletRequest req){
+        return build(HttpStatus.BAD_REQUEST,"Invalid API endpoint",req,null);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> invalidUrl(NoResourceFoundException ex,HttpServletRequest req){
+        return build(HttpStatus.NOT_FOUND,"Invalid URL",req,null);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

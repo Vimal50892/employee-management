@@ -13,8 +13,8 @@ import java.util.Optional;
 public interface EmployeeRepository extends JpaRepository<Employee,Long> {
 
     @Override
-    @EntityGraph(attributePaths = {"department", "projects"})
-    List<Employee> findAll();
+    @EntityGraph(attributePaths = "department")
+    Page<Employee> findAll(Pageable pageable);
 
     @Override
     @EntityGraph(attributePaths = {"department", "projects"})

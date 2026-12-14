@@ -92,6 +92,6 @@ public class EmployeeController {
     @Operation(summary = "Delete employee", description = "Deletes an employee by ID")
     public ResponseEntity<?> deleteEmployee(@PathVariable Long id){
         employeeService.deleteEmployee(id);
-        return new ResponseEntity<>("Employee removed successfully",HttpStatus.NO_CONTENT);
+        return ResponseEntity.noContent().build();
     }
 }
