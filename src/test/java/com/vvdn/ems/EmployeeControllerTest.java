@@ -93,10 +93,10 @@ class EmployeeControllerTest {
         mockMvc.perform(get("/api/employees/salary").param("salary", "70000")).andExpect(status().isOk());
     }
 
-    @Test void salarySearch_returns404WhenNoResults() throws Exception {
-        when(service.findBySalaryBetween(60000D, 80000D)).thenThrow(new ResourceNotFoundException("No employees in range"));
+    @Test void salarySearch_returnsEmptyListWhenNoResults() throws Exception {
+        when(service.findBySalaryBetween(60000D, 80000D)).thenReturn(List.of());
         mockMvc.perform(get("/api/employees/salaryRange").param("minSalary", "60000").param("maxSalary", "80000"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
     }
 
     @Test void create_returns201() throws Exception {

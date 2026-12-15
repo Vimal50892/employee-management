@@ -1,30 +1,35 @@
 # Employee Management System
 
-A Spring Boot REST API for managing employees, departments, and projects. Employees can belong to a department and be assigned to projects. The API includes filtering and pagination, request validation, JWT authentication, role-based access control, and OpenAPI documentation.
+A Spring Boot REST API for managing employees, departments, and projects. Employees belong to a department and can be assigned to multiple projects. The API provides employee filtering, pagination, salary searches, request validation, JWT authentication, role based authorization, and OpenAPI documentation.
 
-## Tech stack
+## Contents
 
-- Java 25
-- Spring Boot 4.2.0 (Spring MVC, Spring Data JPA, Spring Security)
-- PostgreSQL and Flyway
-- JWT (JJWT)
-- MapStruct
-- Maven Wrapper
+- [Requirements](#requirements)
+- [Run locally](#run-locally)
+- [Configuration](#configuration)
+- [Authentication and authorization](#authentication-and-authorization)
+- [API documentation](#api-documentation)
+- [API reference](#api-reference)
+- [Validation and errors](#validation-and-errors)
+- [CORS](#cors)
+- [Build and tests](#build-and-tests)
+- [Project structure](#project-structure)
 
-## Run locally
-
-### Requirements
+## Requirements
 
 - JDK 25
 - PostgreSQL
+- The included Maven Wrapper (`./mvnw`); a separate Maven installation is not required
 
-The default `dev` profile connects to `localhost:5432/employee_management` as `postgres` with password `vimal`. Create the database first:
+## Run locally
+
+The default `dev` profile connects to PostgreSQL at `localhost:5432/employee_management` with username `postgres` and password `vimal`. These are local development defaults from `application-dev.yml`; change them for your environment and do not use them for shared or production data.
+
+Create the database, then start the application from the repository root:
 
 ```sql
 CREATE DATABASE employee_management;
 ```
-
-Adjust `src/main/resources/application-dev.yml` for your local database, or override the datasource settings with Spring configuration properties. Start the application from the repository root:
 
 ```bash
 ./mvnw spring-boot:run
@@ -32,21 +37,36 @@ Adjust `src/main/resources/application-dev.yml` for your local database, or over
 
 On Windows, run `mvnw.cmd spring-boot:run`. The API listens on `http://localhost:8080`.
 
-Flyway runs the versioned SQL migrations in `src/main/resources/db/migration` at startup. The database must exist first. Hibernate validates the schema and does not create or update tables (`ddl-auto: validate`). Add a new migration when changing the schema; do not edit migrations already applied to a database.
+Flyway applies the SQL migrations in `src/main/resources/db/migration` at startup. Hibernate validates the database schema (`ddl-auto: validate`); it does not create or update tables. Add a new Flyway migration for schema changes instead of editing migrations that have already been applied.
 
-### Production profile
+The `dev` profile creates an `admin` account on startup if one does not already exist:
 
-The `prod` profile expects these environment variables:
+- Username: `admin`
+- Password: `admin123`
+- Role: `ADMIN`
 
-| Variable | Description |
-| --- | --- |
-| `PSQL_DB_URL` | JDBC URL, for example `jdbc:postgresql://db-host:5432/employee_management` |
-| `PSQL_DB_USERNAME` | Database username |
-| `PSQL_DB_PASSWORD` | Database password |
+This account is for local development. Set a new password or remove the account before using non-development data. New registrations receive the `USER` role.
 
-Run with the production profile:
+## Configuration
+
+`application.yml` sets the application name, default active profile (`dev`), port (`8080`), Hibernate validation, and Actuator exposure. Override settings with the corresponding Spring environment variables or command line properties.
+
+The `prod` profile requires:
+
+| Environment variable | Purpose | Example |
+| --- | --- | --- |
+| `PSQL_DB_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://db-host:5432/employee_management` |
+| `PSQL_DB_USERNAME` | Database username | `employee_app` |
+| `PSQL_DB_PASSWORD` | Database password | Set securely in the deployment environment |
+| `JWT_SECRET` | Base64 encoded JWT signing key | Generate and store a strong secret securely |
+
+Run using the production profile:
 
 ```bash
+PSQL_DB_URL='jdbc:postgresql://localhost:5432/employee_management' \
+PSQL_DB_USERNAME='employee_app' \
+PSQL_DB_PASSWORD='change-this' \
+JWT_SECRET='base64-encoded-secret' \
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=prod
 ```
 
@@ -57,145 +77,175 @@ Or package and launch the application:
 java -jar target/employee-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
 ```
 
-The default port is `8080`; configure another port with `SERVER_PORT` or `--server.port=...`.
+Set `SERVER_PORT` or `--server.port` to use a port other than `8080`. JWT expiration is configured by `app.jwt-expiration-ms` and is currently one hour (`3600000` milliseconds). Keep the signing key private and use a different key outside local development.
 
 ## Authentication and authorization
 
-Register a user, then log in to receive a signed JWT. Registration assigns the `USER` role. In the `dev` profile, the application creates an `ADMIN` account on startup if one does not already exist: username `admin`, password `admin123`. Change or remove this development-only account before using real or shared data.
+Register with a username and password. Registration creates a `USER` account and returns `201 Created` with no response body:
 
 ```bash
 curl -i -X POST http://localhost:8080/api/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"username":"asha","password":"change-me"}'
+```
 
+Log in to receive a signed JWT:
+
+```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"asha","password":"change-me"}'
 ```
 
-Login returns a JSON object containing `token`, `username`, and `role`. Send the token on protected requests:
+The response has this shape:
+
+```json
+{
+  "token": "<jwt>",
+  "username": "asha",
+  "role": "USER"
+}
+```
+
+Pass the token as a bearer token on protected requests:
 
 ```bash
 curl http://localhost:8080/api/employees \
-  -H 'Authorization: Bearer <token-from-login>'
+  -H 'Authorization: Bearer <jwt>'
 ```
 
-`/api/auth/**`, Swagger/OpenAPI, the root and static assets, and `/actuator/health` are publicly accessible. Other API requests require a valid bearer token. All `DELETE` requests require the `ADMIN` role. A missing or invalid/expired token returns **401 Unauthorized**. A valid token without the required role returns **403 Forbidden** (for example, a `USER` attempting a `DELETE`).
+`/api/auth/**`, Swagger/OpenAPI, `/`, root-level HTML files, `/js/**`, `/css/**`, and `/actuator/health` are public. Other API routes require authentication. All `DELETE` requests require the `ADMIN` role; a `USER` can read, create, and update resources but cannot delete them. A missing or invalid token on a protected route returns `401 Unauthorized`; a valid token without the required role returns `403 Forbidden`. Invalid bearer tokens are ignored by the JWT filter, so public routes can still be reached with one.
 
 ## API documentation
 
 - Swagger UI: [http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html)
 - OpenAPI JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+- Health check: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 
-All application endpoints use the `/api` prefix.
+All application endpoints use the `/api` prefix. Unless noted, endpoints below require a bearer token.
 
-## Endpoints
+## API reference
 
 ### Authentication
 
 | Method | Endpoint | Behavior |
 | --- | --- | --- |
-| `POST` | `/api/auth/register` | Register a `USER` account (`201 Created`) |
-| `POST` | `/api/auth/login` | Authenticate and return a JWT |
+| `POST` | `/api/auth/register` | Register a `USER`; returns `201 Created` |
+| `POST` | `/api/auth/login` | Authenticate and return a JWT, username, and role |
+
+Both endpoints accept `{"username":"...","password":"..."}`. Neither field can be blank. Duplicate usernames return `409 Conflict`; invalid credentials return `401 Unauthorized`.
 
 ### Employees
 
 | Method | Endpoint | Behavior |
 | --- | --- | --- |
-| `GET` | `/api/employees` | List employees; supports filters, sorting, and pagination |
-| `GET` | `/api/employees/{id}` | Fetch an employee |
-| `POST` | `/api/employees` | Create an employee (`201 Created`) |
-| `PUT` | `/api/employees/{id}` | Update an employee |
-| `DELETE` | `/api/employees/{id}` | Delete an employee (`204 No Content`, admin only) |
-| `GET` | `/api/employees/salary?salary={amount}` | Find employees by exact salary |
-| `GET` | `/api/employees/salaryMin?minSalary={amount}` | Find employees earning more than the amount |
-| `GET` | `/api/employees/salaryMax?maxSalary={amount}` | Find employees earning less than the amount |
+| `GET` | `/api/employees` | List employees, with optional filters and pagination |
+| `GET` | `/api/employees/{id}` | Fetch one employee |
+| `POST` | `/api/employees` | Create an employee; returns `201 Created` |
+| `PUT` | `/api/employees/{id}` | Replace employee details |
+| `DELETE` | `/api/employees/{id}` | Delete an employee; admin only, returns `204 No Content` |
+| `GET` | `/api/employees/salary?salary={amount}` | Find employees with exactly the given salary |
+| `GET` | `/api/employees/salaryMin?minSalary={amount}` | Find employees earning more than the given amount |
+| `GET` | `/api/employees/salaryMax?maxSalary={amount}` | Find employees earning less than the given amount |
 | `GET` | `/api/employees/salaryRange?minSalary={amount}&maxSalary={amount}` | Find employees in the inclusive salary range |
-| `POST` | `/api/employees/{id}/projects/{projectId}` | Assign a project to an employee |
-| `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment (admin only) |
+| `GET` | `/api/departments/{id}/employees` | List employees in a department |
+| `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an existing project; returns the updated employee |
+| `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment; admin only, returns the updated employee |
 
-Employee create/update request body:
+Create and update use this JSON shape. `projectIds` is optional; when omitted or `null`, no projects are assigned on create and project assignments are cleared on update.
 
 ```json
 {
   "name": "Asha Nair",
   "email": "asha.nair@example.com",
   "departmentId": 1,
-  "salary": 85000.0
+  "salary": 85000.0,
+  "projectIds": [1, 2]
 }
 ```
 
-Name and email are required, email must be valid and unique, and salary and department ID must be nonnegative. A non-null department ID must refer to an existing department. Employee responses include `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, and `salary`.
+Name and email are required; email must be valid and unique. Department ID and salary are required and must be nonnegative. The department must exist. Each supplied project ID must be positive and refer to an existing project. An employee response contains `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, and `salary`.
 
-The employee list accepts `name` (case-insensitive partial match), `departmentId` (exact match), `page` (zero-based), `size`, and `sort` (`property,direction`). Defaults are page `0`, size `10`, and `name,asc`. Example:
+The employee list accepts these query parameters:
+
+| Parameter | Meaning | Default |
+| --- | --- | --- |
+| `name` | Case-insensitive partial name match | No filter |
+| `departmentId` | Exact department ID | No filter |
+| `page` | Zero-based page number | `0` |
+| `size` | Page size | `10` |
+| `sort` | Property and direction, such as `name,asc` | `name,asc` |
+
+Example:
 
 ```text
 GET /api/employees?name=ash&departmentId=1&page=0&size=10&sort=name,asc
 ```
 
-Paginated results contain `content`, `page`, `size`, `totalElements`, `totalPages`, and `last`.
+The paginated response contains `content`, `page`, `size`, `totalElements`, `totalPages`, and `last`. Salary search endpoints return a list and use strict `>` and `<` comparisons for minimum and maximum searches; the range endpoints include both endpoints. All salary search parameters are optional in the current API. Searches with no matches return `200 OK` and `[]`.
 
 ### Departments
 
 | Method | Endpoint | Behavior |
 | --- | --- | --- |
 | `GET` | `/api/departments` | List departments |
-| `GET` | `/api/departments/{id}` | Fetch a department |
-| `GET` | `/api/departments/name/{name}` | Find a department by exact name |
-| `GET` | `/api/departments/{id}/employees` | List a department's employees |
-| `POST` | `/api/departments` | Create a department (`201 Created`) |
+| `GET` | `/api/departments/{id}` | Fetch a department by ID |
+| `GET` | `/api/departments/name/{name}` | Fetch a department by exact name |
+| `GET` | `/api/departments/{id}/employees` | List employees assigned to a department |
+| `POST` | `/api/departments` | Create a department; returns `201 Created` |
 | `PUT` | `/api/departments/{id}` | Rename a department |
-| `DELETE` | `/api/departments/{id}` | Delete a department (`204 No Content`, admin only) |
+| `DELETE` | `/api/departments/{id}` | Delete a department; admin only, returns `204 No Content` |
 
-Create/update body: `{"name":"Engineering"}`. Names must not be blank and must be unique. A department cannot be deleted while employees are assigned to it.
+Create and update body: `{"name":"Engineering"}`. The name is required, cannot be blank, and must be unique. A department cannot be deleted while employees are assigned to it.
 
 ### Projects
 
 | Method | Endpoint | Behavior |
 | --- | --- | --- |
 | `GET` | `/api/projects` | List projects |
-| `GET` | `/api/projects/{id}` | Fetch a project |
-| `POST` | `/api/projects` | Create a project (`201 Created`) |
+| `GET` | `/api/projects/{id}` | Fetch a project by ID |
+| `POST` | `/api/projects` | Create a project; returns `201 Created` |
 | `PUT` | `/api/projects/{id}` | Rename a project |
-| `DELETE` | `/api/projects/{id}` | Delete a project (`204 No Content`, admin only) |
+| `DELETE` | `/api/projects/{id}` | Delete a project; admin only, returns `204 No Content` |
 
-Create/update body: `{"name":"Payroll Modernization"}`. Names must not be blank. A project cannot be deleted while employees are assigned to it. Assignment endpoints return the updated employee response.
+Create and update body: `{"name":"Payroll Modernization"}`. A project name is required and cannot be blank. A project cannot be deleted while employees are assigned to it.
 
-## Errors
-
-Application error responses use JSON fields `timeStamp`, `status`, `error`, `message`, `path`, and optional `fieldErrors` (a map of invalid field names to messages).
+## Validation and errors
 
 | Status | Meaning |
 | --- | --- |
-| `400 Bad Request` | Request validation failed or an operation is not allowed, such as deleting an in-use department or project |
-| `401 Unauthorized` | A protected request has no valid authentication, or login credentials are invalid |
-| `403 Forbidden` | The authenticated user lacks permission, such as a `USER` making a `DELETE` request |
-| `404 Not Found` | A requested resource does not exist, or a salary search has no matches |
+| `200 OK` | Successful read, update, assignment, or removal; empty list results are `[]` |
+| `201 Created` | Successful registration or resource creation |
+| `204 No Content` | Successful deletion |
+| `400 Bad Request` | Validation failure, malformed JSON, invalid parameter, or disallowed operation (such as deleting an in-use department/project) |
+| `401 Unauthorized` | Protected route without valid authentication, or invalid login credentials |
+| `403 Forbidden` | Authenticated user lacks permission |
+| `404 Not Found` | Requested employee, department, or project does not exist, or URL is invalid |
 | `409 Conflict` | Duplicate username, employee email, or department name |
 | `500 Internal Server Error` | Unexpected server error |
 
-List endpoints return an empty collection when there are no records. Salary searches return `404` when no employees match.
+Application error bodies contain `timeStamp`, `status`, `error`, `message`, and `path`. Validation errors may also include `fieldErrors`, mapping field names to validation messages. Security failures raised before controller handling may use Spring Security's error response instead.
 
 ## CORS
 
 Browser requests to `/api/**` are allowed from `http://localhost:5500`, `http://127.0.0.1:5500`, and `http://localhost:5173`. Allowed methods are `GET`, `POST`, `PUT`, `DELETE`, and `OPTIONS`; all request headers are allowed.
 
-## Configuration and logs
-
-`application.yml` sets the application name, port, and schema validation, and activates `dev` by default. The development profile enables SQL output and debug logging for `com.vvdn.ems`, writing to `logs/ems-dev.log`. The production profile uses INFO root logging and writes to `logs/ems-prod.log`. The `logs/` directory is ignored by Git.
-
-The JWT signing key and token lifetime are configured with `app.jwt-secret` and `app.jwt-expiration-ms`. Supply a strong, private Base64 signing key through secure deployment configuration; do not reuse the development value in production.
-
 ## Build and tests
 
+Run the full test suite and package the application with:
+
 ```bash
-./mvnw clean package
 ./mvnw test
+./mvnw clean package
 ```
 
-Tests are under `src/test/java`. JaCoCo writes its report to `target/site/jacoco/index.html` during the Maven test phase.
+Tests are under `src/test/java`. JaCoCo generates `target/site/jacoco/index.html` during the Maven test phase. The project also includes a `Dockerfile` for building a container image.
 
-## Project layout
+## Logs
+
+The development profile enables SQL output and debug logging for `com.vvdn.ems`, writing to `logs/ems-dev.log`. The production profile uses INFO root logging and writes to `logs/ems-prod.log`. The `logs/` directory is ignored by Git.
+
+## Project structure
 
 ```text
 src/main/java/com/vvdn/ems/
@@ -211,5 +261,6 @@ src/main/java/com/vvdn/ems/
 src/main/resources/
   application*.yml
   db/migration/ Flyway SQL migrations
+  static/       Static UI assets
 src/test/java/  Unit, MVC, security, and application context tests
 ```
