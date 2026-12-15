@@ -63,35 +63,19 @@ public class EmployeeService {
     }
 
     public List<EmployeeResponse> findBySalary(Double salary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalary(salary));
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employee found for Salary="+salary);
-        }
-        return employees;
+        return employeeMapper.toResponses(employeeRepository.findBySalary(salary));
     }
 
     public List<EmployeeResponse> findBySalaryLessThan(Double maxSalary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalaryLessThan(maxSalary));
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employee found for Salary<"+maxSalary);
-        }
-        return employees;
+        return employeeMapper.toResponses(employeeRepository.findBySalaryLessThan(maxSalary));
     }
 
     public List<EmployeeResponse> findBySalaryMoreThan(Double minSalary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalaryGreaterThan(minSalary));
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employee found for Salary>"+minSalary);
-        }
-        return employees;
+        return employeeMapper.toResponses(employeeRepository.findBySalaryGreaterThan(minSalary));
     }
 
     public List<EmployeeResponse> findBySalaryBetween(Double minSalary,Double maxSalary){
-        List<EmployeeResponse> employees=employeeMapper.toResponses(employeeRepository.findBySalaryBetween(minSalary,maxSalary));
-        if(employees.isEmpty()){
-            throw new ResourceNotFoundException("No employee found with salary in range:("+minSalary+","+maxSalary+")");
-        }
-        return employees;
+        return employeeMapper.toResponses(employeeRepository.findBySalaryBetween(minSalary,maxSalary));
     }
 
     @Transactional
