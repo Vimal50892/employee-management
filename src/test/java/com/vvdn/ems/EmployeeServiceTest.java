@@ -7,6 +7,7 @@ import com.vvdn.ems.exception.ResourceNotFoundException;
 import com.vvdn.ems.mapper.EmployeeMapper;
 import com.vvdn.ems.model.Department;
 import com.vvdn.ems.model.Employee;
+import com.vvdn.ems.model.Projects;
 import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
 import com.vvdn.ems.security.JwtService;
@@ -174,7 +175,9 @@ class EmployeeServiceTest {
         verify(employeeRepository, never()).save(any());
     }
 
-    @Test @WithMockUser void updateEmployee_updatesWhenValid() {
+    @Test @WithMockUser void updateEmployee_preservesAssignmentsWhenProjectIdsOmitted() {
+        Projects project = new Projects();
+        employee.getProjects().add(project);
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
         when(employeeRepository.existsByEmailAndIdNot(request.email(), 1L)).thenReturn(false);
@@ -182,6 +185,7 @@ class EmployeeServiceTest {
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.updateEmployee(1L, request)).isEqualTo(response);
         verify(employeeMapper).updateEntity(request, employee);
+        assertThat(employee.getProjects()).containsExactly(project);
     }
 
     @Test @WithMockUser void updateEmployee_throwsWhenEmployeeMissing() {

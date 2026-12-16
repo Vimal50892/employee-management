@@ -114,7 +114,7 @@ curl http://localhost:8080/api/employees \
   -H 'Authorization: Bearer <jwt>'
 ```
 
-`/api/auth/**`, Swagger/OpenAPI, `/`, root-level HTML files, `/js/**`, `/css/**`, and `/actuator/health` are public. Other API routes require authentication. All `DELETE` requests require the `ADMIN` role; a `USER` can read, create, and update resources but cannot delete them. A missing or invalid token on a protected route returns `401 Unauthorized`; a valid token without the required role returns `403 Forbidden`. Invalid bearer tokens are ignored by the JWT filter, so public routes can still be reached with one.
+`/api/auth/**`, Swagger/OpenAPI, `/`, root-level HTML files, `/js/**`, `/css/**`, and `/actuator/health` are public. Other API routes require authentication. Signed-in users can assign and unassign projects. Deleting employees and managing department or project records require `ADMIN`. A missing or invalid token on a protected route returns `401 Unauthorized`; a valid token without the required role returns `403 Forbidden`. Invalid bearer tokens are ignored by the JWT filter, so public routes can still be reached with one.
 
 ## API documentation
 
@@ -150,9 +150,9 @@ Both endpoints accept `{"username":"...","password":"..."}`. Neither field can b
 | `GET` | `/api/employees/salaryRange?minSalary={amount}&maxSalary={amount}` | Find employees in the inclusive salary range |
 | `GET` | `/api/departments/{id}/employees` | List employees in a department |
 | `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an existing project; returns the updated employee |
-| `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment; admin only, returns the updated employee |
+| `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment as any signed-in user, returns the updated employee |
 
-Create and update use this JSON shape. `projectIds` is optional; when omitted or `null`, no projects are assigned on create and project assignments are cleared on update.
+Create and update use this JSON shape. `projectIds` is optional; when omitted or `null`, no projects are assigned on create and existing assignments are preserved on update. Send an empty list to clear all assignments.
 
 ```json
 {
@@ -264,3 +264,7 @@ src/main/resources/
   static/       Static UI assets
 src/test/java/  Unit, MVC, security, and application context tests
 ```
+
+### Web interface
+
+Open `/login.html` and choose **Create account** to register as a `USER`. After login, admins can open **Departments** or **Projects** from the Employees navigation to list, create, rename and delete records.
