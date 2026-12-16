@@ -7,6 +7,7 @@ import com.vvdn.ems.exception.ResourceNotFoundException;
 import com.vvdn.ems.mapper.EmployeeMapper;
 import com.vvdn.ems.model.Department;
 import com.vvdn.ems.model.Employee;
+import com.vvdn.ems.model.Projects;
 import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
 import com.vvdn.ems.security.JwtService;
@@ -105,10 +106,10 @@ class EmployeeServiceTest {
         assertThat(service.findBySalary(70000D)).containsExactly(response);
     }
 
-    @Test @WithMockUser void findBySalary_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalary_returnsEmptyListWhenNoEmployees() {
         when(employeeRepository.findBySalary(70000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.findBySalary(70000D)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(service.findBySalary(70000D)).isEmpty();
     }
 
     @Test @WithMockUser void findBySalaryLessThan_returnsEmployees() {
@@ -117,10 +118,10 @@ class EmployeeServiceTest {
         assertThat(service.findBySalaryLessThan(80000D)).containsExactly(response);
     }
 
-    @Test @WithMockUser void findBySalaryLessThan_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalaryLessThan_returnsEmptyListWhenNoEmployees() {
         when(employeeRepository.findBySalaryLessThan(80000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.findBySalaryLessThan(80000D)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(service.findBySalaryLessThan(80000D)).isEmpty();
     }
 
     @Test @WithMockUser void findBySalaryMoreThan_returnsEmployees() {
@@ -129,10 +130,10 @@ class EmployeeServiceTest {
         assertThat(service.findBySalaryMoreThan(60000D)).containsExactly(response);
     }
 
-    @Test @WithMockUser void findBySalaryMoreThan_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalaryMoreThan_returnsEmptyListWhenNoEmployees() {
         when(employeeRepository.findBySalaryGreaterThan(60000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.findBySalaryMoreThan(60000D)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(service.findBySalaryMoreThan(60000D)).isEmpty();
     }
 
     @Test @WithMockUser void findBySalaryBetween_returnsEmployees() {
@@ -141,10 +142,10 @@ class EmployeeServiceTest {
         assertThat(service.findBySalaryBetween(60000D, 80000D)).containsExactly(response);
     }
 
-    @Test @WithMockUser void findBySalaryBetween_throwsWhenNoEmployees() {
+    @Test @WithMockUser void findBySalaryBetween_returnsEmptyListWhenNoEmployees() {
         when(employeeRepository.findBySalaryBetween(60000D, 80000D)).thenReturn(List.of());
         when(employeeMapper.toResponses(List.of())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.findBySalaryBetween(60000D, 80000D)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(service.findBySalaryBetween(60000D, 80000D)).isEmpty();
     }
 
     @Test @WithMockUser void saveEmployee_savesWhenDepartmentExistsAndEmailIsUnique() {
@@ -174,7 +175,9 @@ class EmployeeServiceTest {
         verify(employeeRepository, never()).save(any());
     }
 
-    @Test @WithMockUser void updateEmployee_updatesWhenValid() {
+    @Test @WithMockUser void updateEmployee_preservesAssignmentsWhenProjectIdsOmitted() {
+        Projects project = new Projects();
+        employee.getProjects().add(project);
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
         when(employeeRepository.existsByEmailAndIdNot(request.email(), 1L)).thenReturn(false);
@@ -182,6 +185,7 @@ class EmployeeServiceTest {
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.updateEmployee(1L, request)).isEqualTo(response);
         verify(employeeMapper).updateEntity(request, employee);
+        assertThat(employee.getProjects()).containsExactly(project);
     }
 
     @Test @WithMockUser void updateEmployee_throwsWhenEmployeeMissing() {

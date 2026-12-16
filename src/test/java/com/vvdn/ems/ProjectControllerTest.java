@@ -42,16 +42,16 @@ class ProjectControllerTest {
         when(service.findById(99L)).thenThrow(new ResourceNotFoundException("missing"));
         mvc.perform(get("/api/projects/99")).andExpect(status().isNotFound());
     }
-    @Test void create_returns201() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void create_returns201() throws Exception {
         when(service.create(any(ProjectRequest.class))).thenReturn(project());
         mvc.perform(post("/api/projects").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Migration\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(2));
     }
-    @Test void create_rejectsBlankName() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void create_rejectsBlankName() throws Exception {
         mvc.perform(post("/api/projects").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest());
     }
-    @Test void update_returnsProject() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void update_returnsProject() throws Exception {
         when(service.update(eq(2L), any(ProjectRequest.class))).thenReturn(project());
         mvc.perform(put("/api/projects/2").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Migration\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Migration"));

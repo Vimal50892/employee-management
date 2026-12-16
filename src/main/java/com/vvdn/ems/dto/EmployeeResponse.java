@@ -18,5 +18,11 @@ public record EmployeeResponse(
         @Schema(description = "Names of projects assigned to the employee", example = "[\"Migration\", \"Reporting\"]")
         List<String> projectNames,
         @Schema(description = "Employee salary", example = "75000.0")
-        Double salary
-) {}
+        Double salary,
+        List<Long> projectIds
+) {
+    public EmployeeResponse(Long id, String name, Long departmentId, String departmentName,
+                            String email, List<String> projectNames, Double salary) {
+        this(id, name, departmentId, departmentName, email, projectNames, salary, List.of());
+    }
+}

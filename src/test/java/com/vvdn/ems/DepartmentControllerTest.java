@@ -49,21 +49,21 @@ class DepartmentControllerTest {
         when(service.getEmployeesByDepartment(1L)).thenReturn(List.of());
         mvc.perform(get("/api/departments/1/employees")).andExpect(status().isOk()).andExpect(content().json("[]"));
     }
-    @Test void create_returns201() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void create_returns201() throws Exception {
         when(service.addDepartment(any(DepartmentRequest.class))).thenReturn(department());
         mvc.perform(post("/api/departments").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineering\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Engineering"));
     }
-    @Test void create_rejectsBlankName() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void create_rejectsBlankName() throws Exception {
         mvc.perform(post("/api/departments").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\" \"}"))
                 .andExpect(status().isBadRequest());
     }
-    @Test void create_returnsConflictForDuplicateName() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void create_returnsConflictForDuplicateName() throws Exception {
         when(service.addDepartment(any(DepartmentRequest.class))).thenThrow(new DuplicateResourceException("duplicate"));
         mvc.perform(post("/api/departments").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineering\"}"))
                 .andExpect(status().isConflict());
     }
-    @Test void update_returnsUpdatedDepartment() throws Exception {
+    @Test @WithMockUser(roles = "ADMIN") void update_returnsUpdatedDepartment() throws Exception {
         when(service.updateDepartment(eq(1L), any(DepartmentRequest.class))).thenReturn(department());
         mvc.perform(put("/api/departments/1").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineering\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1));

@@ -2,6 +2,7 @@ if (!localStorage.getItem('token')) window.location.href = 'login.html';
 document.getElementById('currentUser').textContent = localStorage.getItem('username') + ' (' + localStorage.getItem('role') + ')';
 let editingId = null;
 const isAdmin = localStorage.getItem('role') === 'ADMIN';
+document.getElementById("adminLinks").hidden = !isAdmin;
 
 let currentPage=0;
 const PAGE_SIZE=10;
@@ -89,6 +90,111 @@ async function loadEmployees(){
     }
 }
 
+function projectCell(emp, actions) {
+    const cell = document.createElement('td');
+    const names = document.createElement('div');
+    names.className = 'd-flex flex-wrap gap-1 py-1';
+    cell.append(names);
+
+    function renderProjects() {
+        names.replaceChildren();
+        if (!emp.projectNames?.length) names.textContent = 'Unassigned';
+        for (const name of emp.projectNames || []) {
+            const badge = document.createElement('span');
+            badge.className = 'badge rounded-pill bg-primary-subtle text-primary-emphasis fw-normal text-wrap text-break px-2 py-1';
+            badge.textContent = name;
+            names.append(badge);
+        }
+    }
+    renderProjects();
+
+    const manage = document.createElement('button');
+    manage.className = 'btn btn-sm btn-outline-secondary text-nowrap';
+    manage.textContent = 'Manage projects';
+    manage.setAttribute('aria-haspopup', 'dialog');
+    manage.setAttribute('aria-label', 'Manage projects for ' + emp.name);
+    actions.append(manage);
+
+    const picker = document.getElementById('projectDialog').content.firstElementChild.cloneNode(true);
+    picker.querySelector('p').textContent = emp.name;
+    picker.querySelector('.btn-close').addEventListener('click', () => picker.close());
+    const form = picker.querySelector('form');
+    const select = picker.querySelector('select');
+    const assigned = picker.querySelector('.assigned-projects');
+    const status = picker.querySelector('[role="status"]');
+    cell.append(picker);
+
+    let busy = false;
+    manage.addEventListener('click', async () => {
+        picker.showModal();
+        if (busy) return;
+        busy = true;
+        assigned.replaceChildren();
+        form.hidden = true;
+        status.className = 'small text-secondary';
+        status.textContent = 'Loading projects…';
+        try {
+            const projects = await apiFetch('/projects');
+            const ids = new Set(emp.projectIds);
+            const label = project => project.name + ' (#' + project.id + ')';
+            for (const project of projects) {
+                if (!ids.has(project.id)) continue;
+                const row = document.createElement('div');
+                row.className = 'd-flex align-items-center justify-content-between gap-3 border-top py-2';
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-sm btn-outline-danger';
+                remove.textContent = 'Unassign';
+                remove.setAttribute('aria-label', 'Unassign ' + label(project) + ' from ' + emp.name);
+                remove.addEventListener('click', () => changeAssignment(project.id, 'DELETE'));
+                row.append(label(project), remove);
+                assigned.append(row);
+            }
+            const available = projects.filter(p => !ids.has(p.id));
+            if (!available.length) {
+                status.textContent = projects.length ? 'All projects assigned.' : 'No projects available.';
+                return;
+            }
+            select.replaceChildren(new Option('Choose project', ''));
+            for (const project of available) select.add(new Option(label(project), project.id));
+            status.textContent = '';
+            form.hidden = false;
+        } catch (error) {
+            status.className = 'small text-danger';
+            status.textContent = error.message;
+        } finally {
+            busy = false;
+        }
+    });
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (select.value) changeAssignment(select.value, 'POST');
+    });
+
+    async function changeAssignment(projectId, method) {
+        if (busy) return;
+        busy = true;
+        picker.inert = true;
+        status.textContent = '';
+        try {
+            const updated = await apiFetch('/employees/' + emp.id + '/projects/' + projectId, { method });
+            emp.projectIds = updated.projectIds;
+            emp.projectNames = updated.projectNames;
+            renderProjects();
+            picker.close();
+            showAlert(method === 'POST' ? 'Project assigned.' : 'Project unassigned.', 'success');
+        } catch (error) {
+            status.className = 'small text-danger';
+            status.textContent = error.message;
+        } finally {
+            busy = false;
+            picker.inert = false;
+        }
+    }
+    return cell;
+}
+
 function renderRows(employees){
     const tbody=document.getElementById('rows');
     tbody.innerHTML = '';
@@ -101,9 +207,13 @@ function renderRows(employees){
             td.textContent = value;
             tr.appendChild(td);
         });
-        const actions = document.createElement('td');
+        const actionCell = document.createElement('td');
+        const actions = document.createElement('div');
+        actions.className = 'd-flex flex-wrap gap-2 py-1';
+        actionCell.append(actions);
+        tr.appendChild(projectCell(emp, actions));
         const editBtn = document.createElement('button');
-        editBtn.className = 'btn btn-sm btn-outline-primary me-2';
+        editBtn.className = 'btn btn-sm btn-outline-primary';
         editBtn.textContent = 'Edit';
         editBtn.addEventListener('click', () => startEdit(emp));
         actions.appendChild(editBtn);
@@ -114,7 +224,7 @@ function renderRows(employees){
             deleteBtn.addEventListener('click', () => deleteEmployee(emp));
             actions.appendChild(deleteBtn);
         }
-        tr.appendChild(actions);
+        tr.appendChild(actionCell);
         tbody.appendChild(tr);
     });
 }

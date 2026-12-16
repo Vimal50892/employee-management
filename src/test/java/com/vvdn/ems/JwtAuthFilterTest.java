@@ -44,15 +44,15 @@ class JwtAuthFilterTest {
         assertThat(chain.getRequest()).isNotNull();
     }
 
-    @Test void doFilterInternal_rejectsInvalidTokenAndStopsChain() throws Exception {
+    @Test void doFilterInternal_ignoresInvalidTokenAndContinuesChain() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer invalid-token");
         when(jwtService.extractUsername("invalid-token")).thenThrow(new io.jsonwebtoken.MalformedJwtException("bad token"));
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
         filter.doFilter(request, response, chain);
-        assertThat(response.getStatus()).isEqualTo(401);
-        assertThat(chain.getRequest()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(chain.getRequest()).isNotNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 }

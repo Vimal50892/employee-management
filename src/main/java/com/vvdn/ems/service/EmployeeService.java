@@ -107,8 +107,10 @@ public class EmployeeService {
         }
         employeeMapper.updateEntity(newEmployee, employee);
         employee.setDepartment(department);
-        employee.getProjects().clear();
-        employee.getProjects().addAll(findProjects(newEmployee.projectIds()));
+        if (newEmployee.projectIds() != null) {
+            employee.getProjects().clear();
+            employee.getProjects().addAll(findProjects(newEmployee.projectIds()));
+        }
         Employee updatedEmployee = employeeRepository.save(employee);
         log.info("Updated employee with ID={}",updatedEmployee.getName());
         return employeeMapper.toResponse(updatedEmployee);
