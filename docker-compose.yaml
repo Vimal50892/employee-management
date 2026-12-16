@@ -3,14 +3,14 @@ services:
     image: postgres:18.6
     environment:
       POSTGRES_DB: employee_management
-      POSTGRES_USER: postgres
+      POSTGRES_USER: ${PSQL_DB_USERNAME}
       POSTGRES_PASSWORD: ${PSQL_DB_PASSWORD}
     ports:
       - "5433:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d employee_management"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d employee_management"]
       interval: 5s
       retries: 10
 
@@ -20,10 +20,10 @@ services:
       db:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: prod
-      DB_URL: jdbc:postgresql://db:5432/employee_management
-      DB_USERNAME: postgres
-      DB_PASSWORD: ${PSQL_DB_PASSWORD}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      PSQL_DB_URL: ${PSQL_DB_URL}
+      PSQL_DB_USERNAME: ${PSQL_DB_USERNAME}
+      PSQL_DB_PASSWORD: ${PSQL_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8080:8080"

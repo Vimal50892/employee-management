@@ -2,7 +2,7 @@ spring:
   application:
     name: employee-management
   profiles:
-    active: dev
+    active: ${SPRING_PROFILES_ACTIVE}
   jpa:
     hibernate:
       ddl-auto: validate
