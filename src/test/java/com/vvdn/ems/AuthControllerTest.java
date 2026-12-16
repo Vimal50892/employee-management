@@ -1,5 +1,6 @@
 package com.vvdn.ems;
 
+import com.vvdn.ems.config.SecurityConfig;
 import com.vvdn.ems.controller.AuthController;
 import com.vvdn.ems.model.AppUser;
 import com.vvdn.ems.repository.AppUserRepository;
@@ -7,6 +8,7 @@ import com.vvdn.ems.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(AuthController.class)
+@Import(SecurityConfig.class)
 @WithMockUser
 class AuthControllerTest {
     @Autowired MockMvc mvc;
@@ -31,7 +34,7 @@ class AuthControllerTest {
     @MockitoBean AppUserRepository users;
     @MockitoBean PasswordEncoder encoder;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserDetailsService userDetailsService;
+    @MockitoBean(name = "inMemoryUserDetailsManager") UserDetailsService userDetailsService;
 
     @Test void register_createsUserWithEncodedPasswordAndUserRole() throws Exception {
         when(users.findByUsername("asha")).thenReturn(Optional.empty());

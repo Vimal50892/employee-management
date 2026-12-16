@@ -232,14 +232,26 @@ Browser requests to `/api/**` are allowed from `http://localhost:5500`, `http://
 
 ## Build and tests
 
-Run the full test suite and package the application with:
+| Command | What it runs |
+| --- | --- |
+| `./mvnw test` | Runs the standard test suite, excluding `*IT` integration tests. |
+| `./mvnw clean package` | Cleans the build, runs the standard tests, and packages the application. |
+| `./mvnw clean verify` | Packages the application and runs both the standard and integration tests. |
+| `./mvnw -Dtest=EmployeeApiIT test` | Runs only the employee API integration tests. |
 
-```bash
-./mvnw test
-./mvnw clean package
-```
+Start Docker before running integration tests. Testcontainers starts a temporary PostgreSQL database for `EmployeeApiIT` and `EmployeeRepositoryIT`. The first run may need to download the `postgres:18.6` image.
 
-Tests are under `src/test/java`. JaCoCo generates `target/site/jacoco/index.html` during the Maven test phase. The project also includes a `Dockerfile` for building a container image.
+[EmployeeApiIT](src/test/java/com/vvdn/ems/EmployeeApiIT.java) uses MockMvc to check employee creation and retrieval, input validation, missing records, and unauthenticated requests. It also verifies these scenarios.
+
+| Scenario | Expected result |
+| --- | --- |
+| Update an employee, then fetch it by ID | GET returns the updated name, email, and salary. |
+| Delete an employee as `ADMIN`, then fetch it by ID | DELETE returns `204` and GET returns `404`. |
+| Create a second employee with the same email | POST returns `409 Conflict`. |
+| List 15 employees with `size=10` | Both pages report `totalElements=15`. Page 0 contains 10 employees and page 1 contains 5. |
+| Attempt deletion as `USER` | DELETE returns `403 Forbidden` and the employee remains accessible. |
+
+JaCoCo generates `target/site/jacoco/index.html` during the Maven test phase, before Failsafe runs integration tests. The project also includes a `Dockerfile` for building a container image.
 
 ## Logs
 
@@ -262,7 +274,7 @@ src/main/resources/
   application*.yml
   db/migration/ Flyway SQL migrations
   static/       Static UI assets
-src/test/java/  Unit, MVC, security, and application context tests
+src/test/java/  Unit, MVC, security, application context, and integration tests
 ```
 
 ### Web interface
