@@ -1,5 +1,6 @@
 package com.vvdn.ems;
 
+import com.vvdn.ems.config.SecurityConfig;
 import com.vvdn.ems.controller.ProjectController;
 import com.vvdn.ems.dto.EmployeeResponse;
 import com.vvdn.ems.dto.ProjectRequest;
@@ -11,6 +12,7 @@ import com.vvdn.ems.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -25,12 +27,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ProjectController.class)
+@Import(SecurityConfig.class)
 @WithMockUser
 class ProjectControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean ProjectService service;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserDetailsService userDetailsService;
+    @MockitoBean(name="inMemoryUserDetailsManager") UserDetailsService userDetailsService;
     private ProjectResponse project() { return new ProjectResponse(2L, "Migration"); }
     private EmployeeResponse employee() { return new EmployeeResponse(1L, "Asha", 1L, "Eng", "asha@example.com", List.of("Migration"), 1D); }
 
