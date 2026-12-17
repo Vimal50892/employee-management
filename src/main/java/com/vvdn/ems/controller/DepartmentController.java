@@ -7,6 +7,8 @@ import com.vvdn.ems.service.DepartmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.vvdn.ems.dto.Update;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -55,7 +57,7 @@ public class DepartmentController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update department", description = "Updates a department by ID")
-    public ResponseEntity<DepartmentResponse> updateDepartment(@PathVariable Long id,@Valid @RequestBody DepartmentRequest departmentRequest){
+    public ResponseEntity<DepartmentResponse> updateDepartment(@PathVariable Long id,@Validated(Update.class) @RequestBody DepartmentRequest departmentRequest){
         return new ResponseEntity<>(departmentService.updateDepartment(id,departmentRequest),HttpStatus.OK);
     }
 

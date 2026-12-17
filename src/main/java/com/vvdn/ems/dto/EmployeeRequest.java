@@ -22,9 +22,10 @@ public record EmployeeRequest(
         @PositiveOrZero(message="Salary cannot be negative")
         Double salary,
         @Schema(description = "IDs of projects assigned to the employee", example = "[1, 2]")
-        List<@NotNull @Positive Long> projectIds
+        List<@NotNull @Positive Long> projectIds,
+        @Schema(description = "Required on PUT. Omit on POST.", example = "0")
+        @NotNull(groups = Update.class)
+        @PositiveOrZero
+        Long version
 ) {
-    public EmployeeRequest(String name, String email, Long departmentId, Double salary) {
-        this(name, email, departmentId, salary, null);
-    }
 }

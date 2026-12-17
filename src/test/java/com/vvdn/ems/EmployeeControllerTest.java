@@ -35,7 +35,7 @@ class EmployeeControllerTest {
     @MockitoBean(name="inMemoryUserDetailsManager") UserDetailsService userDetailsService;
 
     private EmployeeResponse employee() {
-        return new EmployeeResponse(1L, "Vimal", 1L, "Cloud", "vimal@example.com", List.of(), 70000D);
+        return new EmployeeResponse(1L, "Vimal", 1L, "Cloud", "vimal@example.com", List.of(), 70000D, java.util.List.of(), 0L, null, null, null, null);
     }
 
     @Test void getById_returns200() throws Exception {
@@ -131,19 +131,19 @@ class EmployeeControllerTest {
     @Test void update_returns200() throws Exception {
         when(service.updateEmployee(eq(1L), any())).thenReturn(employee());
         mockMvc.perform(put("/api/employees/1").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Vimal\",\"email\":\"vimal@example.com\",\"departmentId\":1,\"salary\":70000}"))
+                        .content("{\"version\":0,\"name\":\"Vimal\",\"email\":\"vimal@example.com\",\"departmentId\":1,\"salary\":70000}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Vimal"));
     }
 
     @Test void update_returns400WhenInvalid() throws Exception {
-        mockMvc.perform(put("/api/employees/1").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
+        mockMvc.perform(put("/api/employees/1").contentType(MediaType.APPLICATION_JSON).content("{\"version\":0,\"name\":\"\"}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test void update_returns404WhenMissing() throws Exception {
         when(service.updateEmployee(eq(99L), any())).thenThrow(new ResourceNotFoundException("Employee not found with ID:99"));
         mockMvc.perform(put("/api/employees/99").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Vimal\",\"email\":\"vimal@example.com\",\"departmentId\":1,\"salary\":70000}"))
+                        .content("{\"version\":0,\"name\":\"Vimal\",\"email\":\"vimal@example.com\",\"departmentId\":1,\"salary\":70000}"))
                 .andExpect(status().isNotFound());
     }
 

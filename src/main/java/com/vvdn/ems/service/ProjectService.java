@@ -52,9 +52,10 @@ public class ProjectService {
     @Transactional
     public ProjectResponse update(Long id, ProjectRequest request) {
         Projects project = findProject(id);
+        VersionCheck.requireCurrent(project, request.version());
         projectMapper.updateEntity(request, project);
         log.info("Updated project with ID={}",id);
-        return projectMapper.toResponse(projectRepository.save(project));
+        return projectMapper.toResponse(projectRepository.saveAndFlush(project));
     }
 
     @Transactional
@@ -73,6 +74,7 @@ public class ProjectService {
         Projects project = findProject(projectId);
         employee.getProjects().add(project);
         log.info("Assigned employee with ID={} to project with ID={}",employeeId,projectId);
+        employeeRepository.flush();
         return employeeMapper.toResponse(employee);
     }
 
@@ -82,6 +84,7 @@ public class ProjectService {
         Projects project = findProject(projectId);
         employee.getProjects().remove(project);
         log.info("Removed employee with ID={} from project with ID={}",employeeId,projectId);
+        employeeRepository.flush();
         return employeeMapper.toResponse(employee);
     }
 

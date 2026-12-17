@@ -66,11 +66,12 @@ public class DepartmentService {
         Department department = departmentRepository.findDepartmentById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with ID:"+id)
         );
+        VersionCheck.requireCurrent(department, departmentRequest.version());
         if(departmentRepository.existsDepartmentByNameAndIdNot(departmentRequest.name(),id)){
             throw new DuplicateResourceException("Department with that name already exists");
         }
         departmentMapper.updateEntity(departmentRequest, department);
-        Department savedDepartment = departmentRepository.save(department);
+        Department savedDepartment = departmentRepository.saveAndFlush(department);
         log.info("Updated department with ID={}",savedDepartment.getId());
         return departmentMapper.entityToResponse(savedDepartment);
     }

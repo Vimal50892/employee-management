@@ -1,6 +1,7 @@
 package com.vvdn.ems;
 
 
+import com.vvdn.ems.config.JpaAuditingConfig;
 import com.vvdn.ems.model.Department;
 import com.vvdn.ems.model.Employee;
 import com.vvdn.ems.repository.DepartmentRepository;
@@ -17,7 +18,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace= AutoConfigureTestDatabase.Replace.NONE)
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, JpaAuditingConfig.class})
 public class EmployeeRepositoryIT {
 
     @Autowired

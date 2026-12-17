@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Employees</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="container py-4">
 <nav class="navbar bg-body-tertiary mb-4 px-3 rounded">
@@ -19,24 +20,24 @@
     </div>
 </nav>
     <h1 class="h3 mb-4">Employees</h1>
-    <div id="alert" class="alert d-none"></div>
+    <div id="alert" role="alert" class="alert d-none"></div>
     <!-- Add employee form -->
-    <form id="employeeForm" class="row g-3 mb-4" novalidate>
+    <form id="employeeForm" class="row g-3 mb-4">
         <div class="col-md-3">
-            <input id="name" class="form-control" placeholder="Name">
+            <input id="name" required pattern=".*\S.*" title="Enter a non-blank name" class="form-control" placeholder="Name">
             <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-3">
-            <input id="email" class="form-control" placeholder="Email">
+            <input id="email" type="email" required class="form-control" placeholder="Email">
             <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-2">
-            <input id="salary" type="number" class="form-control"
+            <input id="salary" required min="0" step="any" type="number" class="form-control"
                    placeholder="Salary">
             <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-2">
-            <select id="departmentId" class="form-select"><option
+            <select id="departmentId" required class="form-select"><option
                     value="" selected disabled>Department</option></select>
             <div class="invalid-feedback"></div>
         </div>
@@ -46,10 +47,10 @@
         </div>
     </form>
     <!-- Search -->
-    <div class="input-group mb-3">
+    <form id="searchForm" role="search" class="input-group mb-3">
         <input id="search" class="form-control" placeholder="Search by name">
-        <button id="searchBtn" type="button" class="btn btn-outline-secondary">Search</button>
-    </div>
+        <button id="searchBtn" type="submit" class="btn btn-outline-secondary">Search</button>
+    </form>
     <!-- Table -->
     <div class="table-responsive">
     <table class="table table-striped align-middle">
@@ -65,7 +66,7 @@
         <button id="nextBtn" class="btn btn-outline-primary">Next</button>
     </div>
     <template id="projectDialog">
-        <dialog class="border-0 rounded-4 shadow p-4" style="width: min(28rem, 94vw)" aria-label="Manage projects">
+        <dialog class="border-0 rounded-4 shadow p-4" aria-label="Manage projects">
             <div class="d-flex justify-content-between align-items-center gap-3">
                 <h2 class="h5 mb-0">Manage projects</h2>
                 <button type="button" class="btn-close" aria-label="Close"></button>

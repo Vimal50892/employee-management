@@ -34,7 +34,7 @@ class DepartmentControllerTest {
     @MockitoBean DepartmentService service;
     @MockitoBean JwtService jwtService;
     @MockitoBean(name="inMemoryUserDetailsManager") UserDetailsService userDetailsService;
-    private DepartmentResponse department() { return new DepartmentResponse(1L, "Engineering"); }
+    private DepartmentResponse department() { return new DepartmentResponse(1L, "Engineering", 0L); }
 
     @Test void getAll_returnsDepartments() throws Exception {
         when(service.getAll()).thenReturn(List.of(department()));
@@ -68,7 +68,7 @@ class DepartmentControllerTest {
     }
     @Test @WithMockUser(roles = "ADMIN") void update_returnsUpdatedDepartment() throws Exception {
         when(service.updateDepartment(eq(1L), any(DepartmentRequest.class))).thenReturn(department());
-        mvc.perform(put("/api/departments/1").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineering\"}"))
+        mvc.perform(put("/api/departments/1").contentType(MediaType.APPLICATION_JSON).content("{\"version\":0,\"name\":\"Engineering\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1));
     }
     @Test @WithMockUser(roles = "ADMIN") void delete_returns204() throws Exception {

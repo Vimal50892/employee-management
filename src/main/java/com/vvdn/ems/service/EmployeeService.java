@@ -99,6 +99,7 @@ public class EmployeeService {
         Employee employee = employeeRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Employee not found with ID:"+id)
         );
+        VersionCheck.requireCurrent(employee, newEmployee.version());
         Department department = departmentRepository.findById(newEmployee.departmentId()).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with ID:"+newEmployee.departmentId())
         );
@@ -111,7 +112,7 @@ public class EmployeeService {
             employee.getProjects().clear();
             employee.getProjects().addAll(findProjects(newEmployee.projectIds()));
         }
-        Employee updatedEmployee = employeeRepository.save(employee);
+        Employee updatedEmployee = employeeRepository.saveAndFlush(employee);
         log.info("Updated employee with ID={}",updatedEmployee.getName());
         return employeeMapper.toResponse(updatedEmployee);
     }

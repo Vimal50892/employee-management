@@ -28,7 +28,7 @@ A Spring Boot REST API and web interface for managing employees, departments, an
 
 ## Run with Docker Compose
 
-Create or update `.env` in the repository root. Replace both placeholders before starting the containers. Generate a JWT signing key with `openssl rand -base64 32`.
+For a fresh checkout, run `cp .env.example .env` in the repository root. If you already have a `.env`, update it in place. Replace both placeholders before starting the containers. Generate a JWT signing key with `openssl rand -base64 32`.
 
 ```dotenv
 SPRING_PROFILES_ACTIVE=prod
@@ -155,6 +155,24 @@ All application endpoints use the `/api` prefix. Unless noted, endpoints below r
 
 ## API reference
 
+### Auditing and optimistic locking
+
+Employee, department, and project responses include a numeric `version`. Omit it on creation. For a `PUT`, send the version you read when you started editing. Use the version in the successful response for your next edit.
+
+For example, if `GET /api/departments/1` returns `{"id":1,"name":"Sales","version":3}`, rename the department with this request.
+
+```http
+PUT /api/departments/1
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{"name":"Regional Sales","version":3}
+```
+
+A missing, null, or negative version on PUT returns `400 Bad Request`. A stale version returns `409 Conflict`. Fetch the current record, review the changes, and reapply your edits before retrying. Project assignment and removal still take no request body and return the employee’s current version.
+
+Flyway V3 adds creation and modification timestamps, usernames, and a version to these three tables. Existing rows start at version 0 with the migration time and `SYSTEM` as the recorded actor. Spring Data JPA records the authenticated username for new writes and falls back to `SYSTEM` when no authenticated user is available. These columns retain creation and latest modification details only.
+
 ### Authentication
 
 | Method | Endpoint | Behavior |
@@ -181,7 +199,7 @@ Both endpoints accept `{"username":"...","password":"..."}`. Neither field can b
 | `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an existing project; returns the updated employee |
 | `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment as any signed-in user, returns the updated employee |
 
-Create and update use this JSON shape. `projectIds` is optional; when omitted or `null`, no projects are assigned on create and existing assignments are preserved on update. Send an empty list to clear all assignments.
+Use this JSON for creation. For updates, include the current `version` in the same object. `projectIds` is optional; when omitted or `null`, no projects are assigned on create and existing assignments are preserved on update. Send an empty list to clear all assignments.
 
 ```json
 {
@@ -193,7 +211,7 @@ Create and update use this JSON shape. `projectIds` is optional; when omitted or
 }
 ```
 
-Name and email are required; email must be valid and unique. Department ID and salary are required and must be nonnegative. The department must exist. Each supplied project ID must be positive and refer to an existing project. An employee response contains `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, and `salary`.
+Name and email are required; email must be valid and unique. Department ID and salary are required and must be nonnegative. The department must exist. Each supplied project ID must be positive and refer to an existing project. Employee responses include `createdAt`, `createdBy`, `updatedAt`, and `updatedBy` alongside `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, `projectIds`, `salary`, and `version`.
 
 The employee list accepts these query parameters:
 
@@ -225,7 +243,7 @@ The paginated response contains `content`, `page`, `size`, `totalElements`, `tot
 | `PUT` | `/api/departments/{id}` | Rename a department |
 | `DELETE` | `/api/departments/{id}` | Delete a department; admin only, returns `204 No Content` |
 
-Create and update body: `{"name":"Engineering"}`. The name is required, cannot be blank, and must be unique. A department cannot be deleted while employees are assigned to it.
+Create with `{"name":"Engineering"}`. To update a record at version 2, send `{"name":"Engineering","version":2}`. The name is required, cannot be blank, and must be unique. A department cannot be deleted while employees are assigned to it.
 
 ### Projects
 
@@ -237,7 +255,7 @@ Create and update body: `{"name":"Engineering"}`. The name is required, cannot b
 | `PUT` | `/api/projects/{id}` | Rename a project |
 | `DELETE` | `/api/projects/{id}` | Delete a project; admin only, returns `204 No Content` |
 
-Create and update body: `{"name":"Payroll Modernization"}`. A project name is required and cannot be blank. A project cannot be deleted while employees are assigned to it.
+Create with `{"name":"Payroll Modernization"}`. To update a record at version 2, send `{"name":"Payroll Modernization","version":2}`. A project name is required and cannot be blank. A project cannot be deleted while employees are assigned to it.
 
 ## Validation and errors
 
@@ -250,7 +268,7 @@ Create and update body: `{"name":"Payroll Modernization"}`. A project name is re
 | `401 Unauthorized` | Protected route without valid authentication, or invalid login credentials |
 | `403 Forbidden` | Authenticated user lacks permission |
 | `404 Not Found` | Requested employee, department, or project does not exist, or URL is invalid |
-| `409 Conflict` | Duplicate username, employee email, or department name |
+| `409 Conflict` | Stale version or duplicate username, employee email, or department name |
 | `500 Internal Server Error` | Unexpected server error |
 
 Application error bodies contain `timeStamp`, `status`, `error`, `message`, and `path`. Validation errors may also include `fieldErrors`, mapping field names to validation messages. Security failures raised before controller handling may use Spring Security's error response instead.
@@ -275,6 +293,7 @@ Start Docker before running integration tests. Testcontainers starts a temporary
 | Scenario | Expected result |
 | --- | --- |
 | Update an employee, then fetch it by ID | GET returns the updated name, email, and salary. |
+| Submit an outdated employee version after another user edits the record | PUT returns `409 Conflict`. The saved edit and its audit details remain unchanged. |
 | Delete an employee as `ADMIN`, then fetch it by ID | DELETE returns `204` and GET returns `404`. |
 | Create a second employee with the same email | POST returns `409 Conflict`. |
 | List 15 employees with `size=10` | Both pages report `totalElements=15`. Page 0 contains 10 employees and page 1 contains 5. |

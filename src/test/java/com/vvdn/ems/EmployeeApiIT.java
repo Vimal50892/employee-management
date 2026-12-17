@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -83,7 +84,7 @@ public class EmployeeApiIT {
     void updateThenReadEmployee() throws Exception {
         Long id = createEmployee("asha@example.com");
         String update = """
-                {"name":"Asha Kumar","email":"kumar@example.com","salary":90000,"departmentId":%d}
+                {"version":0,"name":"Asha Kumar","email":"kumar@example.com","salary":90000,"departmentId":%d}
                 """.formatted(departmentId);
 
         mockMvc.perform(put("/api/employees/{id}", id)
@@ -147,6 +148,41 @@ public class EmployeeApiIT {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/employees/{id}", id))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = "asha", roles = "ADMIN")
+    void staleVersionReturns409() throws Exception {
+        Long id = createEmployee("asha@example.com");
+        String url = "/api/employees/" + id;
+        String original = mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(0))
+                .andExpect(jsonPath("$.createdBy").value("asha"))
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String createdAt = JsonPath.read(original, "$.createdAt");
+        String update = """
+                {"name":"Updated","email":"asha@example.com","salary":95000,"departmentId":%d,"version":0}
+                """.formatted(departmentId);
+
+        mockMvc.perform(put(url).with(user("ravi").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.createdAt").value(createdAt))
+                .andExpect(jsonPath("$.createdBy").value("asha"))
+                .andExpect(jsonPath("$.updatedBy").value("ravi"))
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
+
+        mockMvc.perform(put(url).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.replace("Updated", "Stale")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Updated"))
+                .andExpect(jsonPath("$.updatedBy").value("ravi"))
+                .andExpect(jsonPath("$.version").value(1));
     }
 
     private Long createEmployee(String email) throws Exception {

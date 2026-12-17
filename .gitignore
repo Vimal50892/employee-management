@@ -52,6 +52,7 @@ bin/
 # ===== Secrets / local config =====
 .env
 .env.*
+!.env.example
 application-local.properties
 application-local.yml
 *.pem

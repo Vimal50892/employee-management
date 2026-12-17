@@ -2,6 +2,7 @@ package com.vvdn.ems.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -26,6 +27,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> generalException(Exception ex,HttpServletRequest req){
         log.error("Unexpected error occurred while processing {} {}",req.getMethod(), req.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR,"An unexpected error occurred",req,null);
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> lockFailureHandling(OptimisticLockingFailureException ex,HttpServletRequest req){
+        return build(HttpStatus.CONFLICT,"Record was modified by another user.\nPlease refresh and try again",req,null);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

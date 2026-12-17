@@ -1,6 +1,7 @@
 if (!localStorage.getItem('token')) window.location.href = 'login.html';
 document.getElementById('currentUser').textContent = localStorage.getItem('username') + ' (' + localStorage.getItem('role') + ')';
 let editingId = null;
+let editingVersion;
 const isAdmin = localStorage.getItem('role') === 'ADMIN';
 document.getElementById("adminLinks").hidden = !isAdmin;
 
@@ -32,7 +33,8 @@ async function loadDepartments(){
 function startEdit(emp){
     const form=document.getElementById('employeeForm');
     clearErrors(form);
-    editingId=emp.id;
+    editingId = emp.id;
+    editingVersion = emp.version;
     form.elements['name'].value=emp.name;
     form.elements['salary'].value=emp.salary ?? '';
     form.elements['departmentId'].value=emp.departmentId ?? '';
@@ -179,10 +181,10 @@ function projectCell(emp, actions) {
         status.textContent = '';
         try {
             const updated = await apiFetch('/employees/' + emp.id + '/projects/' + projectId, { method });
-            emp.projectIds = updated.projectIds;
-            emp.projectNames = updated.projectNames;
+            Object.assign(emp, updated);
             renderProjects();
             picker.close();
+            loadEmployees();
             showAlert(method === 'POST' ? 'Project assigned.' : 'Project unassigned.', 'success');
         } catch (error) {
             status.className = 'small text-danger';
@@ -252,6 +254,7 @@ document.getElementById('employeeForm').addEventListener('submit', async (event)
     const form = event.target;
     clearErrors(form);
     const payload = {
+        version: editingId ? editingVersion : undefined,
         name: form.elements['name'].value,
         email: form.email.value,
         salary: form.salary.value === '' ? null : Number(form.salary.value),
@@ -278,11 +281,17 @@ document.getElementById('employeeForm').addEventListener('submit', async (event)
         resetForm();
         loadEmployees();
     } catch (e) {
-        if (e.status === 400) showFieldErrors(form, e.body.fieldErrors);
-        else showAlert(e.message);
+        if (e.status === 400 && e.body?.fieldErrors) {
+            showFieldErrors(form, e.body.fieldErrors);
+            return;
+        }
+        // Keep the draft and its original version until the user reopens the row.
+        if (editingId && e.status === 409) await loadEmployees();
+        showAlert(e.message);
     }
 });
-document.getElementById('searchBtn').addEventListener('click', () => {
+document.getElementById('searchForm').addEventListener('submit', event => {
+    event.preventDefault();
     currentPage = 0; loadEmployees();
 });
 document.getElementById('prevBtn').addEventListener('click', () => {

@@ -7,6 +7,8 @@ import com.vvdn.ems.service.EmployeeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.vvdn.ems.dto.Update;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
@@ -84,7 +86,7 @@ public class EmployeeController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update employee", description = "Updates an employee by ID")
-    public ResponseEntity<EmployeeResponse> updateEmployee(@PathVariable Long id,@Valid @RequestBody EmployeeRequest newEmployee){
+    public ResponseEntity<EmployeeResponse> updateEmployee(@PathVariable Long id,@Validated(Update.class) @RequestBody EmployeeRequest newEmployee){
         return ResponseEntity.ok(employeeService.updateEmployee(id,newEmployee));
     }
 

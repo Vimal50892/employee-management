@@ -7,8 +7,7 @@ import java.util.Set;
 
 @Entity
 @Table(name="projects")
-public class Projects {
-
+public class Projects extends BaseEntity{
 
     @Id
     @GeneratedValue(strategy=GenerationType.IDENTITY)
