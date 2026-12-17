@@ -1,11 +1,15 @@
 # Employee Management System
 
-A Spring Boot REST API for managing employees, departments, and projects. Employees belong to a department and can be assigned to multiple projects. The API provides employee filtering, pagination, salary searches, request validation, JWT authentication, role based authorization, and OpenAPI documentation.
+[![CI](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml)
+
+A Spring Boot REST API and web interface for managing employees, departments, and projects. Employees belong to a department and can be assigned to multiple projects. The API provides employee filtering, pagination, salary searches, request validation, JWT authentication, role based authorization, and OpenAPI documentation.
 
 ## Contents
 
 - [Requirements](#requirements)
+- [Run with Docker Compose](#run-with-docker-compose)
 - [Run locally](#run-locally)
+- [Web interface](#web-interface)
 - [Configuration](#configuration)
 - [Authentication and authorization](#authentication-and-authorization)
 - [API documentation](#api-documentation)
@@ -13,13 +17,34 @@ A Spring Boot REST API for managing employees, departments, and projects. Employ
 - [Validation and errors](#validation-and-errors)
 - [CORS](#cors)
 - [Build and tests](#build-and-tests)
+- [Continuous integration](#continuous-integration)
+- [Logs](#logs)
 - [Project structure](#project-structure)
 
 ## Requirements
 
-- JDK 25
-- PostgreSQL
-- The included Maven Wrapper (`./mvnw`); a separate Maven installation is not required
+- **Docker Compose** runs both the application and PostgreSQL. You only need Docker with the Compose plugin.
+- **Local development** requires JDK 25 and PostgreSQL. Use the included Maven Wrapper (`./mvnw`).
+
+## Run with Docker Compose
+
+Create or update `.env` in the repository root. Replace both placeholders before starting the containers. Generate a JWT signing key with `openssl rand -base64 32`.
+
+```dotenv
+SPRING_PROFILES_ACTIVE=prod
+PSQL_DB_URL=jdbc:postgresql://db:5432/employee_management
+PSQL_DB_USERNAME=employee_app
+PSQL_DB_PASSWORD=<choose-a-password>
+JWT_SECRET=<paste-generated-key>
+```
+
+```bash
+docker compose up --build
+```
+
+Open the [login page](http://localhost:8080/login.html). The `prod` profile skips the development admin account. New accounts have the `USER` role.
+
+The application connects to PostgreSQL at `db:5432` inside Compose. Database clients on the host can use `localhost:5433`. Run `docker compose down` to stop the services and keep the database in the `pgdata` volume.
 
 ## Run locally
 
@@ -46,6 +71,10 @@ The `dev` profile creates an `admin` account on startup if one does not already 
 - Role: `ADMIN`
 
 This account is for local development. Set a new password or remove the account before using non-development data. New registrations receive the `USER` role.
+
+## Web interface
+
+Open [the login page](http://localhost:8080/login.html) and choose **Create account** to register as a `USER`. After login, admins can open **Departments** or **Projects** from the Employees navigation to list, create, rename and delete records.
 
 ## Configuration
 
@@ -251,7 +280,13 @@ Start Docker before running integration tests. Testcontainers starts a temporary
 | List 15 employees with `size=10` | Both pages report `totalElements=15`. Page 0 contains 10 employees and page 1 contains 5. |
 | Attempt deletion as `USER` | DELETE returns `403 Forbidden` and the employee remains accessible. |
 
-JaCoCo generates `target/site/jacoco/index.html` during the Maven test phase, before Failsafe runs integration tests. The project also includes a `Dockerfile` for building a container image.
+After `./mvnw clean verify`, open `target/site/jacoco/index.html` to review code coverage.
+
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. It runs `./mvnw -B verify` with Java 25, then builds the Docker image as `ems:ci`.
+
+Download `coverage-reports` from the workflow run when JaCoCo output is available. On failure, the workflow also uploads available Surefire and Failsafe reports as `test-reports`.
 
 ## Logs
 
@@ -276,7 +311,3 @@ src/main/resources/
   static/       Static UI assets
 src/test/java/  Unit, MVC, security, application context, and integration tests
 ```
-
-### Web interface
-
-Open `/login.html` and choose **Create account** to register as a `USER`. After login, admins can open **Departments** or **Projects** from the Employees navigation to list, create, rename and delete records.
