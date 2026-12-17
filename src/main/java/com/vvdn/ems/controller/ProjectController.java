@@ -7,6 +7,8 @@ import com.vvdn.ems.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.vvdn.ems.dto.Update;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -43,7 +45,7 @@ public class ProjectController {
 
     @PutMapping("/projects/{id}")
     @Operation(summary = "Update project", description = "Updates a project by ID")
-    public ResponseEntity<ProjectResponse> update(@PathVariable Long id, @Valid @RequestBody ProjectRequest request) {
+    public ResponseEntity<ProjectResponse> update(@PathVariable Long id, @Validated(Update.class) @RequestBody ProjectRequest request) {
         return ResponseEntity.ok(projectService.update(id, request));
     }
 

@@ -36,8 +36,9 @@ class DepartmentServiceTest {
     DepartmentResponse response;
 
     @BeforeEach void setUp() {
-        department = new Department(); department.setId(1L); department.setName("Engineering");
-        request = new DepartmentRequest("Engineering"); response = new DepartmentResponse(1L, "Engineering");
+        department = new Department(); org.springframework.test.util.ReflectionTestUtils.setField(department, "version", 0L);
+        department.setId(1L); department.setName("Engineering");
+        request = new DepartmentRequest("Engineering", 0L); response = new DepartmentResponse(1L, "Engineering", 0L);
     }
 
     @Test void getAll_mapsDepartments() {
@@ -86,7 +87,7 @@ class DepartmentServiceTest {
     @Test void updateDepartment_updatesExistingDepartment() {
         when(departments.findDepartmentById(1L)).thenReturn(Optional.of(department));
         when(departments.existsDepartmentByNameAndIdNot("Engineering", 1L)).thenReturn(false);
-        when(departments.save(department)).thenReturn(department);
+        when(departments.saveAndFlush(department)).thenReturn(department);
         when(departmentMapper.entityToResponse(department)).thenReturn(response);
         assertThat(service.updateDepartment(1L, request)).isEqualTo(response);
         verify(departmentMapper).updateEntity(request, department);

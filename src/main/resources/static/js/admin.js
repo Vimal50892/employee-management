@@ -18,6 +18,7 @@ function initAdmin(resource) {
     const message = document.getElementById('message');
     const rows = document.querySelector('tbody');
     let editingId = null;
+    let editingVersion;
 
     tab.classList.add('active');
     tab.setAttribute('aria-current', 'page');
@@ -27,6 +28,7 @@ function initAdmin(resource) {
 
     function edit(record) {
         editingId = record?.id ?? null;
+        editingVersion = record?.version;
         input.value = record?.name ?? '';
         save.textContent = record ? 'Save changes' : 'Add ' + label;
         cancel.hidden = !record;
@@ -100,7 +102,7 @@ function initAdmin(resource) {
         run(async () => {
             await apiFetch(creating ? path : path + '/' + editingId, {
                 method: creating ? 'POST' : 'PUT',
-                body: JSON.stringify({name: input.value.trim()})
+                body: JSON.stringify({name: input.value.trim(), version: editingVersion})
             });
             edit();
         }, creating ? 'Created successfully.' : 'Changes saved.');

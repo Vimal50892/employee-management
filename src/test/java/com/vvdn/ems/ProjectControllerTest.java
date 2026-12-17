@@ -34,8 +34,8 @@ class ProjectControllerTest {
     @MockitoBean ProjectService service;
     @MockitoBean JwtService jwtService;
     @MockitoBean(name="inMemoryUserDetailsManager") UserDetailsService userDetailsService;
-    private ProjectResponse project() { return new ProjectResponse(2L, "Migration"); }
-    private EmployeeResponse employee() { return new EmployeeResponse(1L, "Asha", 1L, "Eng", "asha@example.com", List.of("Migration"), 1D); }
+    private ProjectResponse project() { return new ProjectResponse(2L, "Migration", 0L); }
+    private EmployeeResponse employee() { return new EmployeeResponse(1L, "Asha", 1L, "Eng", "asha@example.com", List.of("Migration"), 1D, java.util.List.of(), 0L, null, null, null, null); }
 
     @Test void getAll_returnsProjects() throws Exception {
         when(service.findAll()).thenReturn(List.of(project()));
@@ -56,7 +56,7 @@ class ProjectControllerTest {
     }
     @Test @WithMockUser(roles = "ADMIN") void update_returnsProject() throws Exception {
         when(service.update(eq(2L), any(ProjectRequest.class))).thenReturn(project());
-        mvc.perform(put("/api/projects/2").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Migration\"}"))
+        mvc.perform(put("/api/projects/2").contentType(MediaType.APPLICATION_JSON).content("{\"version\":0,\"name\":\"Migration\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Migration"));
     }
     @Test @WithMockUser(roles = "ADMIN") void delete_returns204() throws Exception {

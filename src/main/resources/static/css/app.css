@@ -1,0 +1,11 @@
+dialog {
+    width: min(28rem, 94vw);
+}
+
+#rows td {
+    overflow-wrap: anywhere;
+}
+
+#employeeForm {
+    scroll-margin-top: 1rem;
+}

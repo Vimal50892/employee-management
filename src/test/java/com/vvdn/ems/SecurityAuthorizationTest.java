@@ -51,7 +51,7 @@ class SecurityAuthorizationTest {
         when(userDetailsService.loadUserByUsername("vimal"))
                 .thenReturn(User.withUsername("vimal").password("encoded").roles("USER").build());
         when(employeeService.findById(1L)).thenReturn(
-                new EmployeeResponse(1L, "Vimal", 1L, "Cloud", "vimal@example.com", java.util.List.of(), 70000D));
+                new EmployeeResponse(1L, "Vimal", 1L, "Cloud", "vimal@example.com", java.util.List.of(), 70000D, java.util.List.of(), 0L, null, null, null, null));
 
         mvc.perform(get("/api/employees/1").header("Authorization", "Bearer valid-token"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Vimal"));
@@ -98,7 +98,7 @@ class SecurityAuthorizationTest {
             mvc.perform(delete(path + "/1").with(regular)).andExpect(status().isForbidden());
             mvc.perform(post(path).with(admin).contentType("application/json").content(body))
                     .andExpect(status().isCreated());
-            mvc.perform(put(path + "/1").with(admin).contentType("application/json").content(body))
+            mvc.perform(put(path + "/1").with(admin).contentType("application/json").content("{\"name\":\"Engineering\",\"version\":0}"))
                     .andExpect(status().isOk());
             mvc.perform(delete(path + "/1").with(admin)).andExpect(status().isNoContent());
         }

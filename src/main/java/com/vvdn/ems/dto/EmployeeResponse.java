@@ -1,6 +1,7 @@
 package com.vvdn.ems.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
 import java.util.List;
 
 @Schema(description = "Employee details")
@@ -19,10 +20,12 @@ public record EmployeeResponse(
         List<String> projectNames,
         @Schema(description = "Employee salary", example = "75000.0")
         Double salary,
-        List<Long> projectIds
+        List<Long> projectIds,
+        @Schema(description = "Current version for optimistic locking", example = "0")
+        Long version,
+        Instant createdAt,
+        String createdBy,
+        Instant updatedAt,
+        String updatedBy
 ) {
-    public EmployeeResponse(Long id, String name, Long departmentId, String departmentName,
-                            String email, List<String> projectNames, Double salary) {
-        this(id, name, departmentId, departmentName, email, projectNames, salary, List.of());
-    }
 }

@@ -51,12 +51,13 @@ class EmployeeServiceTest {
     @BeforeEach
     void setUp() {
         employee = new Employee("Vimal", "vimal@example.com", 70000D);
+        org.springframework.test.util.ReflectionTestUtils.setField(employee, "version", 0L);
         employee.setId(1L);
         department = new Department("Cloud");
         department.setId(2L);
         employee.setDepartment(department);
-        response = new EmployeeResponse(1L, "Vimal", 2L, "Cloud", "vimal@example.com", List.of(), 70000D);
-        request = new EmployeeRequest("Vimal", "vimal@example.com", 2L, 70000D);
+        response = new EmployeeResponse(1L, "Vimal", 2L, "Cloud", "vimal@example.com", List.of(), 70000D, java.util.List.of(), 0L, null, null, null, null);
+        request = new EmployeeRequest("Vimal", "vimal@example.com", 2L, 70000D, null, 0L);
     }
 
     @Test @WithMockUser void getEmployees_withoutFilters_returnsPage() {
@@ -181,7 +182,7 @@ class EmployeeServiceTest {
         when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
         when(departmentRepository.findById(2L)).thenReturn(Optional.of(department));
         when(employeeRepository.existsByEmailAndIdNot(request.email(), 1L)).thenReturn(false);
-        when(employeeRepository.save(employee)).thenReturn(employee);
+        when(employeeRepository.saveAndFlush(employee)).thenReturn(employee);
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.updateEmployee(1L, request)).isEqualTo(response);
         verify(employeeMapper).updateEntity(request, employee);

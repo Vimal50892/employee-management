@@ -37,8 +37,9 @@ class ProjectServiceTest {
     ProjectResponse response;
 
     @BeforeEach void setUp() {
-        project = new Projects("Migration"); project.setId(2L);
-        request = new ProjectRequest("Migration"); response = new ProjectResponse(2L, "Migration");
+        project = new Projects("Migration"); org.springframework.test.util.ReflectionTestUtils.setField(project, "version", 0L);
+        project.setId(2L);
+        request = new ProjectRequest("Migration", 0L); response = new ProjectResponse(2L, "Migration", 0L);
     }
 
     @Test void findAll_mapsProjects() {
@@ -67,7 +68,7 @@ class ProjectServiceTest {
 
     @Test void update_updatesExistingProject() {
         when(projects.findById(2L)).thenReturn(Optional.of(project));
-        when(projects.save(project)).thenReturn(project);
+        when(projects.saveAndFlush(project)).thenReturn(project);
         when(projectMapper.toResponse(project)).thenReturn(response);
         assertThat(service.update(2L, request)).isEqualTo(response);
         verify(projectMapper).updateEntity(request, project);
@@ -89,7 +90,7 @@ class ProjectServiceTest {
 
     @Test void assignEmployee_addsProjectToEmployee() {
         Employee employee = new Employee();
-        EmployeeResponse employeeResponse = new EmployeeResponse(1L, "Asha", 1L, "Eng", "asha@example.com", List.of("Migration"), 1D);
+        EmployeeResponse employeeResponse = new EmployeeResponse(1L, "Asha", 1L, "Eng", "asha@example.com", List.of("Migration"), 1D, java.util.List.of(), 0L, null, null, null, null);
         when(employees.findById(1L)).thenReturn(Optional.of(employee));
         when(projects.findById(2L)).thenReturn(Optional.of(project));
         when(employeeMapper.toResponse(employee)).thenReturn(employeeResponse);
