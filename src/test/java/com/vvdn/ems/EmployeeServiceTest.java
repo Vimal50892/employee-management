@@ -103,7 +103,7 @@ class EmployeeServiceTest {
     @Test @WithMockUser void findBySalary_returnsEmployees() {
         when(employeeRepository.findBySalary(70000D)).thenReturn(List.of(employee));
         when(employeeMapper.toResponses(List.of(employee))).thenReturn(List.of(response));
-        assertThat(service.findBySalary(60000D)).containsExactly(response);
+        assertThat(service.findBySalary(70000D)).containsExactly(response);
     }
 
     @Test @WithMockUser void findBySalary_returnsEmptyListWhenNoEmployees() {
