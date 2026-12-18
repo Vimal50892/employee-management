@@ -19,14 +19,22 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      REDIS_HOST: redis
       PSQL_DB_URL: ${PSQL_DB_URL}
       PSQL_DB_USERNAME: ${PSQL_DB_USERNAME}
       PSQL_DB_PASSWORD: ${PSQL_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8080:8080"
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
 
 volumes:
   pgdata:

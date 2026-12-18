@@ -13,6 +13,9 @@ import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -33,14 +36,18 @@ public class DepartmentService {
         this.employeeMapper=employeeMapper;
         this.employeeRepository=employeeRepository;
     }
+
+    @Cacheable(cacheNames="departments")
     public List<DepartmentResponse> getAll(){
         return departmentMapper.toResponses(departmentRepository.findAll());
     }
+    @Cacheable(cacheNames = "department", key = "#id")
     public DepartmentResponse getDepartmentById(Long id){
         return departmentMapper.entityToResponse(departmentRepository.findDepartmentById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with ID:"+id)
         ));
     }
+    @Cacheable(cacheNames="departmentByName",key="#name")
     public DepartmentResponse getDepartmentByName(String name){
         return departmentMapper.entityToResponse(departmentRepository.findDepartmentByName(name).orElseThrow(
                 () -> new ResourceNotFoundException("Department not found with Name:"+name)
@@ -50,6 +57,7 @@ public class DepartmentService {
         return employeeMapper.toResponses(departmentRepository.findEmployeesByDepartment(id));
     }
 
+    @CacheEvict(cacheNames = "departments",allEntries = true)
     @Transactional
     public DepartmentResponse addDepartment(DepartmentRequest departmentRequest){
         if(departmentRepository.existsByName(departmentRequest.name())){
@@ -61,6 +69,11 @@ public class DepartmentService {
         return departmentMapper.entityToResponse(savedDepartment);
     }
 
+    @Caching(evict={
+            @CacheEvict(cacheNames="departments",allEntries=true),
+            @CacheEvict(cacheNames="department",key="#id"),
+            @CacheEvict(cacheNames="departmentByName",allEntries = true)
+    })
     @Transactional
     public DepartmentResponse updateDepartment(Long id, DepartmentRequest departmentRequest) {
         Department department = departmentRepository.findDepartmentById(id).orElseThrow(
@@ -76,6 +89,11 @@ public class DepartmentService {
         return departmentMapper.entityToResponse(savedDepartment);
     }
 
+    @Caching(evict={
+            @CacheEvict(cacheNames="departments",allEntries=true),
+            @CacheEvict(cacheNames="department",key="#id"),
+            @CacheEvict(cacheNames="departmentByName",allEntries = true)
+    })
     @Transactional
     public void deleteDepartment(Long id){
         Department department=departmentRepository.findById(id).orElseThrow(
