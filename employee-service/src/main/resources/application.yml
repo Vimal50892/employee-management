@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -22,3 +24,6 @@ management:
     web:
       exposure:
         include: health,info
+app:
+  notification:
+    base-url: ${NOTIFICATION_URL:http://localhost:8082}

@@ -1,6 +1,7 @@
 package com.vvdn.ems.service;
 
 
+import com.vvdn.ems.client.NotificationClient;
 import com.vvdn.ems.dto.EmployeeRequest;
 import com.vvdn.ems.dto.EmployeeResponse;
 import com.vvdn.ems.dto.PageResponse;
@@ -31,12 +32,19 @@ public class EmployeeService {
     private final EmployeeMapper employeeMapper;
     private final DepartmentRepository departmentRepository;
     private final ProjectRepository projectRepository;
+    private final NotificationClient notificationClient;
 
-    public EmployeeService(EmployeeRepository employeeRepository,EmployeeMapper employeeMapper, DepartmentRepository departmentRepository, ProjectRepository projectRepository){
+    public EmployeeService(
+            EmployeeRepository employeeRepository,
+            EmployeeMapper employeeMapper,
+            DepartmentRepository departmentRepository,
+            ProjectRepository projectRepository,
+            NotificationClient notificationClient){
         this.employeeRepository=employeeRepository;
         this.employeeMapper=employeeMapper;
         this.departmentRepository=departmentRepository;
         this.projectRepository=projectRepository;
+        this.notificationClient=notificationClient;
     }
 
     public PageResponse<EmployeeResponse> getEmployees(String name, Long departmentId, Pageable pageable){
@@ -90,6 +98,7 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee with same Email already exist");
         }
         Employee savedEmployee=employeeRepository.save(employeeToSave);
+        notificationClient.sendWelcome(savedEmployee.getId(), savedEmployee.getName(), savedEmployee.getEmail());
         log.info("Created employee with ID={}",savedEmployee.getId());
         return employeeMapper.toResponse(savedEmployee);
     }

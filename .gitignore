@@ -50,9 +50,9 @@ bin/
 /.nb-gradle/
 
 # ===== Secrets / local config =====
-.env
-.env.*
-!.env.example
+employee-service/.env
+employee-service/.env.example
+!employee-service/.env.example
 application-local.properties
 application-local.yml
 *.pem
@@ -67,3 +67,8 @@ logs/
 Thumbs.db
 *.swp
 *~
+
+# ===== notification-service =====
+notification-service/.env
+notification-service/.env.*
+!notification-service/.env.example
