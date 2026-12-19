@@ -11,11 +11,75 @@ Manage employees, departments and project assignments through a web interface or
 
 The employee service calls the notification service over HTTP. If the call fails with a REST client error, the employee service logs a warning and continues. There is no automatic retry.
 
-[Local setup](#local-setup) · [Docker Compose](#docker-compose) · [Notification API](#notification-api) · [Employee API reference](#api-reference) · [Build and tests](#build-and-tests)
+[Docker Compose](#docker-compose) · [Local development](#local-development) · [Notification API](#notification-api) · [Employee API reference](#api-reference) · [Build and tests](#build-and-tests)
 
-## Local setup
+## Docker Compose
 
-Use JDK 25, PostgreSQL with the `createdb` client, and Redis 7. Each service includes its own Maven Wrapper. Run the commands below from the repository root in a Bash shell.
+Start both Spring Boot services, PostgreSQL 18 and Redis 7 with [Docker Compose](docker-compose.yaml). You need a running Docker engine with Compose v2. The application images build with Java 25 and Maven inside Docker. Run the commands below from the repository root.
+
+### 1. Configure the shared environment
+
+If you already have a root `.env`, keep it and compare it with [.env.example](.env.example). Otherwise, copy the template. Generate a signing key with OpenSSL.
+
+```bash
+cp -n .env.example .env
+openssl rand -base64 32
+```
+
+Replace all angle-bracket placeholders in `.env`. Paste the generated key into `JWT_SECRET` and keep the file out of Git.
+
+| Root variable | Value for Compose | Purpose |
+| --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `prod` | Reads the employee database settings and JWT key from the environment. The default `dev` profile uses localhost and its own credentials. |
+| `JWT_SECRET` | Base64 output from OpenSSL | Signs employee service tokens |
+| `DB_USERNAME` | Choose a username, e.g. `employee_app` | PostgreSQL login shared by both services |
+| `DB_PASSWORD` | Choose a strong password | Password for that login |
+| `ES_DB_URL` | `jdbc:postgresql://db:5432/employee_management` | Employee database |
+| `NS_DB_URL` | `jdbc:postgresql://db:5432/notifications` | Notification database |
+| `REDIS_HOST` | `redis` | Cache host |
+| `NOTIFICATION_URL` | `http://notification-service:8082` | Notification endpoint used by the employee service |
+
+Compose maps these values to each application's environment. Inside the network, PostgreSQL listens at `db:5432`. From the host, connect to PostgreSQL at `localhost:5433` and Redis at `localhost:6379`.
+
+### 2. Build and start the stack
+
+```bash
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps -a
+```
+
+On a fresh volume, PostgreSQL creates `employee_management` and runs [init.sql](docker/postgres/init.sql) to create `notifications`. Each service runs Flyway migrations against its own database and validates its schema.
+
+### 3. Verify startup and sign in
+
+Allow both Spring applications to finish starting. Check that both endpoints report `UP`.
+
+```bash
+curl -fsS http://localhost:8082/actuator/health
+curl -fsS http://localhost:8080/actuator/health
+```
+
+Open the [login page](http://localhost:8080/login.html) and choose **Create account**. New accounts have the `USER` role. The `prod` profile does not seed an administrator. See [local development](#local-development) for the isolated development account.
+
+### Troubleshooting and shutdown
+
+- If Docker cannot connect to its socket, start Docker Engine or Docker Desktop and check `docker info` in the active context.
+- If Compose warns about missing variables, check the eight names in the root `.env`. Run `docker compose up -d` after changing values so Compose can recreate affected containers.
+- If a service exits, inspect `docker compose logs --tail 100 db employee-service notification-service`.
+- If PostgreSQL reports that `notifications` does not exist, an existing volume may have skipped initialization. Confirm the database is missing before creating it with the commands below.
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d postgres -l'
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" notifications'
+docker compose up -d
+```
+
+Use `docker compose down` to stop the stack and keep the database. PostgreSQL 18 stores its data under the `pgdata` mount at `/var/lib/postgresql`. Changing credentials in `.env` does not update an existing database login. **`docker compose down -v` deletes the database volume and both databases.**
+
+## Local development
+
+To run the Java services directly, use JDK 25, PostgreSQL with the `createdb` client, and Redis 7. Each service includes its own Maven Wrapper. Run the commands below from the repository root in Bash. Stop the full Compose stack first to free the application and Redis ports.
 
 ### 1. Prepare the databases and cache
 
@@ -38,7 +102,9 @@ docker run -d --name ems-redis -p 127.0.0.1:6379:6379 redis:7
 
 Create or update the two files below. Replace the sample login and password with the credentials for the databases you created. Generate a signing key with `openssl rand -base64 32` and paste the output into `JWT_SECRET`. Keep both files out of Git.
 
-**`employee-service/.env`** ([example](employee-service/.env.example))
+When running directly, Spring reads the variables below from each service directory. The root Compose file's variable mappings do not apply.
+
+**`employee-service/.env`**
 
 ```dotenv
 SPRING_PROFILES_ACTIVE=prod
@@ -80,21 +146,6 @@ curl -fsS http://localhost:8080/actuator/health
 ```
 
 Open the [login page](http://localhost:8080/login.html) and choose **Create account**. New accounts have the `USER` role. On a fresh database, use the isolated `dev` profile to sign in as `admin` with `admin123` and create departments and projects. Switching profiles does not remove a previously seeded account.
-
-## Docker Compose
-
-The [Compose file](docker-compose.yaml) defines both services, PostgreSQL (host port 5433) and Redis (6379). **Full-stack startup needs configuration changes.** Use the local setup above until these are addressed.
-
-- [PostgreSQL initialization](docker/postgres/init.sql) currently contains `CREATE TABLE notifications;`. A fresh instance needs `CREATE DATABASE notifications;` instead. Initialization scripts only run on an empty data directory.
-- Pass `DB_USERNAME` and `DB_PASSWORD` to the notification container using the PostgreSQL credentials. Compose currently supplies only `DB_URL` to that service.
-- Set `NOTIFICATION_URL=http://notification-service:8082` in the employee container. Its default `localhost` points back to the employee container.
-- For Compose, supply `PSQL_DB_URL=jdbc:postgresql://db:5432/employee_management`. The local setup uses the host address instead.
-
-To check variable substitution without starting containers or printing credentials, run the following command. The service-level `.env` file needs an explicit path when running Compose from the repository root.
-
-```bash
-docker compose --env-file employee-service/.env config --quiet
-```
 
 ## Notification API
 
@@ -289,7 +340,7 @@ Browser requests to `/api/**` are allowed from `http://localhost:5500`, `http://
 
 ## Build and tests
 
-Run the Maven Wrapper from each service directory. Start Docker for the employee integration tests, which use Testcontainers. The notification context test loads the application configuration, so point it at a disposable PostgreSQL database with valid credentials.
+Run the Maven Wrapper from each service directory. Start Docker before running either suite. Testcontainers provides PostgreSQL for both services and Redis for the employee service. The notification tests run Flyway migrations and exercise the welcome and history endpoints without a local database or `.env`.
 
 ```bash
 (cd employee-service && ./mvnw clean verify)

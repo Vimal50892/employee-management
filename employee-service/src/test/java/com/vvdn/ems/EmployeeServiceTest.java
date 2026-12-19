@@ -1,5 +1,6 @@
 package com.vvdn.ems;
 
+import com.vvdn.ems.client.NotificationClient;
 import com.vvdn.ems.dto.EmployeeRequest;
 import com.vvdn.ems.dto.EmployeeResponse;
 import com.vvdn.ems.exception.DuplicateResourceException;
@@ -37,6 +38,7 @@ class EmployeeServiceTest {
     @Mock EmployeeRepository employeeRepository;
     @Mock DepartmentRepository departmentRepository;
     @Mock EmployeeMapper employeeMapper;
+    @Mock NotificationClient notificationClient;
     @InjectMocks EmployeeService service;
     @MockitoBean
     JwtService jwtService;
@@ -157,6 +159,7 @@ class EmployeeServiceTest {
         when(employeeRepository.save(mapped)).thenReturn(employee);
         when(employeeMapper.toResponse(employee)).thenReturn(response);
         assertThat(service.saveEmployee(request)).isEqualTo(response);
+        verify(notificationClient).sendWelcome(1L, "Vimal", "vimal@example.com");
         assertThat(mapped.getDepartment()).isEqualTo(department);
     }
 

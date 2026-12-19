@@ -1,1 +1,1 @@
-CREATE TABLE notifications;
+CREATE DATABASE notifications;

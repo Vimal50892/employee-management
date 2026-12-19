@@ -50,9 +50,9 @@ bin/
 /.nb-gradle/
 
 # ===== Secrets / local config =====
-employee-service/.env
-employee-service/.env.example
-!employee-service/.env.example
+.env
+.env.example
+!.env.example
 application-local.properties
 application-local.yml
 *.pem

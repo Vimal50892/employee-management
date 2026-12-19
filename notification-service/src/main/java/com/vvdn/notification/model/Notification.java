@@ -1,6 +1,7 @@
 package com.vvdn.notification.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.Generated;
 
 import java.time.Instant;
 
@@ -15,6 +16,7 @@ public class Notification {
     private String recipient;
     private String message;
 
+    @Generated
     @Column(updatable=false,insertable=false)
     private Instant createdAt;
 
