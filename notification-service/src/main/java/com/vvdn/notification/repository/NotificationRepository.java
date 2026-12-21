@@ -8,4 +8,5 @@ import java.util.List;
 public interface NotificationRepository extends JpaRepository<Notification,Long> {
     List<Notification> findByEmployeeIdOrderByIdDesc(Long employeeId);
     List<Notification> findTop50ByOrderByIdDesc();
+    boolean existsByEmployeeIdAndType(Long employeeId,String type);
 }

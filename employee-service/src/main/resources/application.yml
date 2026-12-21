@@ -1,4 +1,9 @@
 spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: 5672
+    username: ${RABBITMQ_USERNAME:ems}
+    password: ${RABBITMQ_PASSWORD:change-me}
   config:
     import: optional:file:.env[.properties]
   data:

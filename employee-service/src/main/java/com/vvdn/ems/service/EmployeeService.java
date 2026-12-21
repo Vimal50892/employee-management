@@ -5,6 +5,7 @@ import com.vvdn.ems.client.NotificationClient;
 import com.vvdn.ems.dto.EmployeeRequest;
 import com.vvdn.ems.dto.EmployeeResponse;
 import com.vvdn.ems.dto.PageResponse;
+import com.vvdn.ems.event.EmployeeCreatedEvent;
 import com.vvdn.ems.exception.DuplicateResourceException;
 import com.vvdn.ems.exception.ResourceNotFoundException;
 import com.vvdn.ems.mapper.EmployeeMapper;
@@ -15,11 +16,14 @@ import com.vvdn.ems.repository.DepartmentRepository;
 import com.vvdn.ems.repository.EmployeeRepository;
 import com.vvdn.ems.repository.ProjectRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.data.domain.Pageable;
+
+import java.time.Instant;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
@@ -32,19 +36,19 @@ public class EmployeeService {
     private final EmployeeMapper employeeMapper;
     private final DepartmentRepository departmentRepository;
     private final ProjectRepository projectRepository;
-    private final NotificationClient notificationClient;
+    private final ApplicationEventPublisher eventPublisher;
 
     public EmployeeService(
             EmployeeRepository employeeRepository,
             EmployeeMapper employeeMapper,
             DepartmentRepository departmentRepository,
             ProjectRepository projectRepository,
-            NotificationClient notificationClient){
+            ApplicationEventPublisher eventPublisher){
         this.employeeRepository=employeeRepository;
         this.employeeMapper=employeeMapper;
         this.departmentRepository=departmentRepository;
         this.projectRepository=projectRepository;
-        this.notificationClient=notificationClient;
+        this.eventPublisher=eventPublisher;
     }
 
     public PageResponse<EmployeeResponse> getEmployees(String name, Long departmentId, Pageable pageable){
@@ -98,7 +102,8 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee with same Email already exist");
         }
         Employee savedEmployee=employeeRepository.save(employeeToSave);
-        notificationClient.sendWelcome(savedEmployee.getId(), savedEmployee.getName(), savedEmployee.getEmail());
+        eventPublisher.publishEvent(new EmployeeCreatedEvent(savedEmployee.getId(),savedEmployee.getName(),
+                savedEmployee.getEmail(), Instant.now()));
         log.info("Created employee with ID={}",savedEmployee.getId());
         return employeeMapper.toResponse(savedEmployee);
     }

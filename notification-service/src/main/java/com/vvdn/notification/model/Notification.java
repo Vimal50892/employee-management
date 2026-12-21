@@ -15,6 +15,7 @@ public class Notification {
 
     private String recipient;
     private String message;
+    private String type;
 
     @Generated
     @Column(updatable=false,insertable=false)
@@ -61,4 +62,13 @@ public class Notification {
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
+
+    public void setType(String type){
+        this.type=type;
+    }
+
+    public String getType(){
+        return this.type;
+    }
+
 }

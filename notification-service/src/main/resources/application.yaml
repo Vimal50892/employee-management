@@ -1,4 +1,13 @@
 spring:
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-retries: 3
+          multiplier: 2
+          initial-interval: 1s
   config:
     import: optional:file:.env[.properties]
   application:
