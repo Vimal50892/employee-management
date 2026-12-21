@@ -24,6 +24,7 @@ public class NotificationService {
         n.setEmployeeId(req.employeeId());
         n.setRecipient(req.email());
         n.setMessage("Welcome to the company, "+req.name()+"!");
+        n.setType("WELCOME");
         Notification saved=notificationRepository.saveAndFlush(n);
         log.info("EMAIL to {}: {}", saved.getRecipient(), saved.getMessage());
         return NotificationResponse.from(notificationRepository.findById(saved.getId()).orElseThrow());

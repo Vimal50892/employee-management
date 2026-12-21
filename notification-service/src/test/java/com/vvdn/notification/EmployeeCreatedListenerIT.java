@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.testcontainers.shaded.org.awaitility.Awaitility.await;
@@ -26,8 +27,32 @@ class EmployeeCreatedListenerIT {
     void eventBecomesNotification() {
         rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE,
                 RabbitConfig.ROUTING_KEY,
-                new EmployeeCreatedEvent(42L, "Asha", "asha@example.com", Instant.now()));
+                Map.of("employeeId", 42L, "employeeName", "Asha",
+                        "email", "asha@example.com", "createdAt", Instant.now()));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                assertThat(repository.findByEmployeeIdOrderByIdDesc(42L)).hasSize(1));
+                assertThat(repository.findByEmployeeIdOrderByIdDesc(42L)).singleElement().satisfies(row -> {
+                    assertThat(row.getRecipient()).isEqualTo("asha@example.com");
+                    assertThat(row.getMessage()).isEqualTo("Welcome to the company, Asha!");
+                    assertThat(row.getType()).isEqualTo("WELCOME");
+                }));
+    }
+
+    @Test
+    void duplicateEventCreatesOnlyOneNotification() {
+        var event = new EmployeeCreatedEvent(43L, "Asha", "asha@example.com", Instant.now());
+        rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY, event);
+        rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY, event);
+
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(repository.findByEmployeeIdOrderByIdDesc(event.employeeId())).hasSize(1));
+    }
+
+    @Test
+    void eventWithNullEmailIsDeadLettered() {
+        var event = new EmployeeCreatedEvent(44L, "Asha", null, Instant.now());
+        rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY, event);
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                assertThat(rabbitTemplate.receive(RabbitConfig.DLQ)).isNotNull());
     }
 }

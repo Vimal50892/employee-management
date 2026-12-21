@@ -67,8 +67,8 @@ class NotificationHistoryTest {
     @Test
     void onlyGlobalFeedIsBoundedAndBothFeedsAreNewestFirst() throws Exception {
         sql.update("""
-            insert into notification(employee_id, recipient, message)
-            select case when i % 2 = 0 then 7 else 8 end, 'a@example.org', i::text
+            insert into notification(employee_id, recipient, message, type)
+            select case when i % 2 = 0 then 7 else 8 end, 'a@example.org', i::text, 'TEST_' || i
             from generate_series(1, 104) as series(i) order by series.i
             """);
         var global = history("");

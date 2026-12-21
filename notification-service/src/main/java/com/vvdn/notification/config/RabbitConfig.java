@@ -12,6 +12,8 @@ public class RabbitConfig {
     public final static String EXCHANGE="employee.events";
     public final static String ROUTING_KEY="employee.created";
     public final static String QUEUE="notification.employee-created";
+    public final static String DLX="employee.events.dlx";
+    public final static String DLQ="notification.employee-created.dlq";
 
     @Bean
     TopicExchange employeeEventsExchange(){
@@ -20,7 +22,10 @@ public class RabbitConfig {
 
     @Bean
     Queue employeeCreatedQueue(){
-        return QueueBuilder.durable(QUEUE).build();
+        return QueueBuilder.durable(QUEUE)
+                .deadLetterExchange(DLX)
+                .deadLetterRoutingKey(DLQ)
+                .build();
     }
 
     @Bean
@@ -33,5 +38,20 @@ public class RabbitConfig {
     @Bean
     MessageConverter jsonMessageConverter(JsonMapper jsonMapper){
         return new JacksonJsonMessageConverter(jsonMapper);
+    }
+
+    @Bean
+    DirectExchange deadLetterExchange(){
+        return new DirectExchange(DLX,true,false);
+    }
+
+    @Bean
+    Queue deadLetterQueue(){
+        return QueueBuilder.durable(DLQ).build();
+    }
+
+    @Bean
+    Binding deadLetterBinding(DirectExchange deadLetterExchange,Queue deadLetterQueue){
+        return BindingBuilder.bind(deadLetterQueue).to(deadLetterExchange).with(DLQ);
     }
 }

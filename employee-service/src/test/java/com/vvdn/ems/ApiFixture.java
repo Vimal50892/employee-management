@@ -1,6 +1,6 @@
 package com.vvdn.ems;
 
-import com.vvdn.ems.client.NotificationClient;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,7 +45,7 @@ abstract class ApiFixture {
     @Autowired MockMvc http;
     @Autowired JdbcTemplate sql;
     @Autowired CacheManager caches;
-    @MockitoBean NotificationClient notifications;
+    @MockitoBean RabbitTemplate rabbitTemplate;
 
     @BeforeEach
     void reset() {

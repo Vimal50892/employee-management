@@ -1,5 +1,8 @@
 package com.vvdn.ems;
 
+import com.vvdn.ems.config.RabbitConfig;
+import com.vvdn.ems.event.EmployeeCreatedEvent;
+import org.mockito.ArgumentCaptor;
 import com.vvdn.ems.repository.EmployeeRepository;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -54,8 +57,15 @@ class EmployeeWorkflowIT extends ApiFixture {
                 .andExpect(jsonPath("$.projectIds").isEmpty());
         admin(delete(EMP + "/1"), 204);
         admin(get(EMP + "/1"), 404);
-        verify(notifications).sendWelcome(1L, "Kay", "k@example.org");
-        verifyNoMoreInteractions(notifications);
+        var published = ArgumentCaptor.forClass(EmployeeCreatedEvent.class);
+        verify(rabbitTemplate).convertAndSend(eq(RabbitConfig.EXCHANGE),
+                eq(RabbitConfig.EMPLOYEE_CREATED_KEY), published.capture());
+        var event = published.getValue();
+        assertThat(event.employeeId()).isEqualTo(1L);
+        assertThat(event.employeeName()).isEqualTo("Kay");
+        assertThat(event.email()).isEqualTo("k@example.org");
+        assertThat(event.createdAt()).isNotNull();
+        verifyNoMoreInteractions(rabbitTemplate);
     }
 
     @Test
@@ -73,7 +83,7 @@ class EmployeeWorkflowIT extends ApiFixture {
         }
         admin(get(EMP + "/1"), 200).andExpect(jsonPath("$.name").value("Anna"));
         assertThat(sql.queryForObject("select count(*) from employee", Integer.class)).isEqualTo(3);
-        verifyNoInteractions(notifications);
+        verifyNoInteractions(rabbitTemplate);
     }
 
     @ParameterizedTest
@@ -84,7 +94,7 @@ class EmployeeWorkflowIT extends ApiFixture {
         body.set(field, mapper.readTree(value));
         admin(json(post(EMP), body.toString()), 400);
         admin(json(put(EMP + "/1"), body.put("version", 0).toString()), 400);
-        verifyNoInteractions(notifications);
+        verifyNoInteractions(rabbitTemplate);
     }
 
     @Test
