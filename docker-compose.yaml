@@ -3,19 +3,20 @@ services:
     image: postgres:18.6
     environment:
       POSTGRES_DB: employee_management
-      POSTGRES_USER: ${PSQL_DB_USERNAME}
-      POSTGRES_PASSWORD: ${PSQL_DB_PASSWORD}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d employee_management"]
       interval: 5s
       retries: 10
 
-  app:
-    build: .
+  employee-service:
+    build: ./employee-service
     depends_on:
       db:
         condition: service_healthy
@@ -23,13 +24,26 @@ services:
         condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      REDIS_HOST: redis
-      PSQL_DB_URL: ${PSQL_DB_URL}
-      PSQL_DB_USERNAME: ${PSQL_DB_USERNAME}
-      PSQL_DB_PASSWORD: ${PSQL_DB_PASSWORD}
+      REDIS_HOST: ${REDIS_HOST}
+      PSQL_DB_URL: ${ES_DB_URL}
+      PSQL_DB_USERNAME: ${DB_USERNAME}
+      PSQL_DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      NOTIFICATION_URL: ${NOTIFICATION_URL}
     ports:
       - "8080:8080"
+
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "8082:8082"
+    environment:
+      DB_URL: ${NS_DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
 
   redis:
     image: redis:7

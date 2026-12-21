@@ -51,7 +51,7 @@ bin/
 
 # ===== Secrets / local config =====
 .env
-.env.*
+.env.example
 !.env.example
 application-local.properties
 application-local.yml
@@ -67,3 +67,8 @@ logs/
 Thumbs.db
 *.swp
 *~
+
+# ===== notification-service =====
+notification-service/.env
+notification-service/.env.*
+!notification-service/.env.example

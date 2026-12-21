@@ -2,115 +2,176 @@
 
 [![CI](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml)
 
-A Spring Boot REST API and web interface for managing employees, departments, and projects. Employees belong to a department and can be assigned to multiple projects. The API provides employee filtering, pagination, salary searches, request validation, JWT authentication, role based authorization, and OpenAPI documentation.
+Manage employees, departments and project assignments through a web interface or REST API. Creating an employee also triggers a welcome message. The notification service stores the message in PostgreSQL and logs it locally. It does not deliver email.
 
-## Contents
+| Service | Local address | Storage |
+| --- | --- | --- |
+| [Employee service](employee-service/) | [Web login](http://localhost:8080/login.html) · [Swagger UI](http://localhost:8080/swagger-ui/index.html) | PostgreSQL `employee_management` and a 10-minute Redis cache for department lookups |
+| [Notification service](notification-service/) | [Notification history](http://localhost:8082/api/notifications) | PostgreSQL `notifications` |
 
-- [Requirements](#requirements)
-- [Run with Docker Compose](#run-with-docker-compose)
-- [Run locally](#run-locally)
-- [Web interface](#web-interface)
-- [Configuration](#configuration)
-- [Authentication and authorization](#authentication-and-authorization)
-- [API documentation](#api-documentation)
-- [API reference](#api-reference)
-- [Validation and errors](#validation-and-errors)
-- [CORS](#cors)
-- [Build and tests](#build-and-tests)
-- [Continuous integration](#continuous-integration)
-- [Logs](#logs)
-- [Project structure](#project-structure)
+The employee service calls the notification service over HTTP. If the call fails with a REST client error, the employee service logs a warning and continues. There is no automatic retry.
 
-## Requirements
+[Docker Compose](#docker-compose) · [Local development](#local-development) · [Notification API](#notification-api) · [Employee API reference](#api-reference) · [Build and tests](#build-and-tests)
 
-- **Docker Compose** runs both the application and PostgreSQL. You only need Docker with the Compose plugin.
-- **Local development** requires JDK 25 and PostgreSQL. Use the included Maven Wrapper (`./mvnw`).
+## Docker Compose
 
-## Run with Docker Compose
+Start both Spring Boot services, PostgreSQL 18 and Redis 7 with [Docker Compose](docker-compose.yaml). You need a running Docker engine with Compose v2. The application images build with Java 25 and Maven inside Docker. Run the commands below from the repository root.
 
-For a fresh checkout, run `cp .env.example .env` in the repository root. If you already have a `.env`, update it in place. Replace both placeholders before starting the containers. Generate a JWT signing key with `openssl rand -base64 32`.
+### 1. Configure the shared environment
+
+If you already have a root `.env`, keep it and compare it with [.env.example](.env.example). Otherwise, copy the template. Generate a signing key with OpenSSL.
+
+```bash
+cp -n .env.example .env
+openssl rand -base64 32
+```
+
+Replace all angle-bracket placeholders in `.env`. Paste the generated key into `JWT_SECRET` and keep the file out of Git.
+
+| Root variable | Value for Compose | Purpose |
+| --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `prod` | Reads the employee database settings and JWT key from the environment. The default `dev` profile uses localhost and its own credentials. |
+| `JWT_SECRET` | Base64 output from OpenSSL | Signs employee service tokens |
+| `DB_USERNAME` | Choose a username, e.g. `employee_app` | PostgreSQL login shared by both services |
+| `DB_PASSWORD` | Choose a strong password | Password for that login |
+| `ES_DB_URL` | `jdbc:postgresql://db:5432/employee_management` | Employee database |
+| `NS_DB_URL` | `jdbc:postgresql://db:5432/notifications` | Notification database |
+| `REDIS_HOST` | `redis` | Cache host |
+| `NOTIFICATION_URL` | `http://notification-service:8082` | Notification endpoint used by the employee service |
+
+Compose maps these values to each application's environment. Inside the network, PostgreSQL listens at `db:5432`. From the host, connect to PostgreSQL at `localhost:5433` and Redis at `localhost:6379`.
+
+### 2. Build and start the stack
+
+```bash
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps -a
+```
+
+On a fresh volume, PostgreSQL creates `employee_management` and runs [init.sql](docker/postgres/init.sql) to create `notifications`. Each service runs Flyway migrations against its own database and validates its schema.
+
+### 3. Verify startup and sign in
+
+Allow both Spring applications to finish starting. Check that both endpoints report `UP`.
+
+```bash
+curl -fsS http://localhost:8082/actuator/health
+curl -fsS http://localhost:8080/actuator/health
+```
+
+Open the [login page](http://localhost:8080/login.html) and choose **Create account**. New accounts have the `USER` role. The `prod` profile does not seed an administrator. See [local development](#local-development) for the isolated development account.
+
+### Troubleshooting and shutdown
+
+- If Docker cannot connect to its socket, start Docker Engine or Docker Desktop and check `docker info` in the active context.
+- If Compose warns about missing variables, check the eight names in the root `.env`. Run `docker compose up -d` after changing values so Compose can recreate affected containers.
+- If a service exits, inspect `docker compose logs --tail 100 db employee-service notification-service`.
+- If PostgreSQL reports that `notifications` does not exist, an existing volume may have skipped initialization. Confirm the database is missing before creating it with the commands below.
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d postgres -l'
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" notifications'
+docker compose up -d
+```
+
+Use `docker compose down` to stop the stack and keep the database. PostgreSQL 18 stores its data under the `pgdata` mount at `/var/lib/postgresql`. Changing credentials in `.env` does not update an existing database login. **`docker compose down -v` deletes the database volume and both databases.**
+
+## Local development
+
+To run the Java services directly, use JDK 25, PostgreSQL with the `createdb` client, and Redis 7. Each service includes its own Maven Wrapper. Run the commands below from the repository root in Bash. Stop the full Compose stack first to free the application and Redis ports.
+
+### 1. Prepare the databases and cache
+
+Start PostgreSQL on port 5432. Replace `employee_app` with a local PostgreSQL login that can create databases. Skip any database that already exists.
+
+```bash
+createdb -h localhost -U employee_app employee_management
+createdb -h localhost -U employee_app notifications
+```
+
+Each service runs its own Flyway migrations and validates its schema on startup. Keep the databases separate so the migration histories stay independent.
+
+If Redis is already running on `localhost:6379`, skip this command. Otherwise, start a local instance with Docker.
+
+```bash
+docker run -d --name ems-redis -p 127.0.0.1:6379:6379 redis:7
+```
+
+### 2. Configure both services
+
+Create or update the two files below. Replace the sample login and password with the credentials for the databases you created. Generate a signing key with `openssl rand -base64 32` and paste the output into `JWT_SECRET`. Keep both files out of Git.
+
+When running directly, Spring reads the variables below from each service directory. The root Compose file's variable mappings do not apply.
+
+**`employee-service/.env`**
 
 ```dotenv
 SPRING_PROFILES_ACTIVE=prod
-PSQL_DB_URL=jdbc:postgresql://db:5432/employee_management
+PSQL_DB_URL=jdbc:postgresql://localhost:5432/employee_management
 PSQL_DB_USERNAME=employee_app
-PSQL_DB_PASSWORD=<choose-a-password>
-JWT_SECRET=<paste-generated-key>
+PSQL_DB_PASSWORD=<local-password>
+JWT_SECRET=<generated-key>
+REDIS_HOST=localhost
+NOTIFICATION_URL=http://localhost:8082
+```
+
+**`notification-service/.env`**
+
+```dotenv
+DB_URL=jdbc:postgresql://localhost:5432/notifications
+DB_USERNAME=employee_app
+DB_PASSWORD=<local-password>
+```
+
+The employee service uses the `prod` profile here because it reads the database and signing key settings above. The default `dev` profile has its own database credentials and signing key and seeds a local admin account. Use it only for isolated development. To use the same local database with `dev`, set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` to the corresponding values above.
+
+### 3. Start the services
+
+Run each command in a separate terminal. The working directory matters because each application imports `.env` relative to it. In an IDE, set the working directory to the corresponding service folder.
+
+```bash
+(cd notification-service && ./mvnw spring-boot:run)
 ```
 
 ```bash
-docker compose up --build
+(cd employee-service && ./mvnw spring-boot:run)
 ```
 
-Open the [login page](http://localhost:8080/login.html). The `prod` profile skips the development admin account. New accounts have the `USER` role.
-
-The application connects to PostgreSQL at `db:5432` inside Compose. Database clients on the host can use `localhost:5433`. Run `docker compose down` to stop the services and keep the database in the `pgdata` volume.
-
-## Run locally
-
-The default `dev` profile connects to PostgreSQL at `localhost:5432/employee_management` with username `postgres` and password `vimal`. These are local development defaults from `application-dev.yml`; change them for your environment and do not use them for shared or production data.
-
-Create the database, then start the application from the repository root:
-
-```sql
-CREATE DATABASE employee_management;
-```
+Check both services before signing in.
 
 ```bash
-./mvnw spring-boot:run
+curl -fsS http://localhost:8082/actuator/health
+curl -fsS http://localhost:8080/actuator/health
 ```
 
-On Windows, run `mvnw.cmd spring-boot:run`. The API listens on `http://localhost:8080`.
+Open the [login page](http://localhost:8080/login.html) and choose **Create account**. New accounts have the `USER` role. On a fresh database, use the isolated `dev` profile to sign in as `admin` with `admin123` and create departments and projects. Switching profiles does not remove a previously seeded account.
 
-Flyway applies the SQL migrations in `src/main/resources/db/migration` at startup. Hibernate validates the database schema (`ddl-auto: validate`); it does not create or update tables. Add a new Flyway migration for schema changes instead of editing migrations that have already been applied.
+## Notification API
 
-The `dev` profile creates an `admin` account on startup if one does not already exist:
+These endpoints run on port 8082 without employee JWT authentication. Keep them private because responses include recipient addresses.
 
-- Username: `admin`
-- Password: `admin123`
-- Role: `ADMIN`
-
-This account is for local development. Set a new password or remove the account before using non-development data. New registrations receive the `USER` role.
-
-## Web interface
-
-Open [the login page](http://localhost:8080/login.html) and choose **Create account** to register as a `USER`. After login, admins can open **Departments** or **Projects** from the Employees navigation to list, create, rename and delete records.
-
-## Configuration
-
-`application.yml` sets the application name, default active profile (`dev`), port (`8080`), Hibernate validation, and Actuator exposure. Override settings with the corresponding Spring environment variables or command line properties.
-
-The `prod` profile requires:
-
-| Environment variable | Purpose | Example |
+| Method | Endpoint | Result |
 | --- | --- | --- |
-| `PSQL_DB_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://db-host:5432/employee_management` |
-| `PSQL_DB_USERNAME` | Database username | `employee_app` |
-| `PSQL_DB_PASSWORD` | Database password | Set securely in the deployment environment |
-| `JWT_SECRET` | Base64 encoded JWT signing key | Generate and store a strong secret securely |
+| `POST` | `/api/notifications/welcome` | Store a welcome message and return the record with `201 Created` |
+| `GET` | `/api/notifications` | Return the 50 most recent records, newest ID first |
+| `GET` | `/api/notifications?employeeId=1` | Return all records for employee 1, newest ID first |
 
-Run using the production profile:
-
-```bash
-PSQL_DB_URL='jdbc:postgresql://localhost:5432/employee_management' \
-PSQL_DB_USERNAME='employee_app' \
-PSQL_DB_PASSWORD='change-this' \
-JWT_SECRET='base64-encoded-secret' \
-./mvnw spring-boot:run -Dspring-boot.run.profiles=prod
-```
-
-Or package and launch the application:
+To check the integration, create an employee in the web interface and use the returned employee ID in the query below. Calling the welcome endpoint manually creates another record.
 
 ```bash
-./mvnw clean package
-java -jar target/employee-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
+curl 'http://localhost:8082/api/notifications?employeeId=1'
 ```
 
-Set `SERVER_PORT` or `--server.port` to use a port other than `8080`. JWT expiration is configured by `app.jwt-expiration-ms` and is currently one hour (`3600000` milliseconds). Keep the signing key private and use a different key outside local development.
+The employee service sends a JSON body like this to the welcome endpoint.
+
+```json
+{"employeeId":1,"name":"Asha","email":"asha@example.com"}
+```
 
 ## Authentication and authorization
 
-Register with a username and password. Registration creates a `USER` account and returns `201 Created` with no response body:
+The following sections cover the employee service on port 8080. JWTs expire after one hour. Registration creates a `USER` account and returns `201 Created` with no response body:
 
 ```bash
 curl -i -X POST http://localhost:8080/api/auth/register \
@@ -143,7 +204,7 @@ curl http://localhost:8080/api/employees \
   -H 'Authorization: Bearer <jwt>'
 ```
 
-`/api/auth/**`, Swagger/OpenAPI, `/`, root-level HTML files, `/js/**`, `/css/**`, and `/actuator/health` are public. Other API routes require authentication. Signed-in users can assign and unassign projects. Deleting employees and managing department or project records require `ADMIN`. A missing or invalid token on a protected route returns `401 Unauthorized`; a valid token without the required role returns `403 Forbidden`. Invalid bearer tokens are ignored by the JWT filter, so public routes can still be reached with one.
+`/api/auth/**`, Swagger/OpenAPI, `/`, root-level HTML files, `/js/**`, `/css/**`, and `/actuator/health` are public. Other API routes require authentication. Signed-in users can assign and unassign projects. Deleting employees and managing department or project records require `ADMIN`. A missing or invalid token on a protected route returns `401 Unauthorized`. A valid token without the required role returns `403 Forbidden`. Invalid bearer tokens are ignored by the JWT filter, so public routes can still be reached with one.
 
 ## API documentation
 
@@ -151,7 +212,7 @@ curl http://localhost:8080/api/employees \
 - OpenAPI JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
 - Health check: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 
-All application endpoints use the `/api` prefix. Unless noted, endpoints below require a bearer token.
+Employee service business endpoints use the `/api` prefix. Unless noted, endpoints below require a bearer token.
 
 ## API reference
 
@@ -177,10 +238,10 @@ Flyway V3 adds creation and modification timestamps, usernames, and a version to
 
 | Method | Endpoint | Behavior |
 | --- | --- | --- |
-| `POST` | `/api/auth/register` | Register a `USER`; returns `201 Created` |
+| `POST` | `/api/auth/register` | Register a `USER`. Returns `201 Created` |
 | `POST` | `/api/auth/login` | Authenticate and return a JWT, username, and role |
 
-Both endpoints accept `{"username":"...","password":"..."}`. Neither field can be blank. Duplicate usernames return `409 Conflict`; invalid credentials return `401 Unauthorized`.
+Both endpoints accept `{"username":"...","password":"..."}`. Neither field can be blank. Duplicate usernames return `409 Conflict`. Invalid credentials return `401 Unauthorized`.
 
 ### Employees
 
@@ -188,18 +249,18 @@ Both endpoints accept `{"username":"...","password":"..."}`. Neither field can b
 | --- | --- | --- |
 | `GET` | `/api/employees` | List employees, with optional filters and pagination |
 | `GET` | `/api/employees/{id}` | Fetch one employee |
-| `POST` | `/api/employees` | Create an employee; returns `201 Created` |
+| `POST` | `/api/employees` | Create an employee. Returns `201 Created` |
 | `PUT` | `/api/employees/{id}` | Replace employee details |
-| `DELETE` | `/api/employees/{id}` | Delete an employee; admin only, returns `204 No Content` |
+| `DELETE` | `/api/employees/{id}` | Delete an employee. Admin only, returns `204 No Content` |
 | `GET` | `/api/employees/salary?salary={amount}` | Find employees with exactly the given salary |
 | `GET` | `/api/employees/salaryMin?minSalary={amount}` | Find employees earning more than the given amount |
 | `GET` | `/api/employees/salaryMax?maxSalary={amount}` | Find employees earning less than the given amount |
 | `GET` | `/api/employees/salaryRange?minSalary={amount}&maxSalary={amount}` | Find employees in the inclusive salary range |
 | `GET` | `/api/departments/{id}/employees` | List employees in a department |
-| `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an existing project; returns the updated employee |
+| `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an existing project. Returns the updated employee |
 | `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment as any signed-in user, returns the updated employee |
 
-Use this JSON for creation. For updates, include the current `version` in the same object. `projectIds` is optional; when omitted or `null`, no projects are assigned on create and existing assignments are preserved on update. Send an empty list to clear all assignments.
+Use this JSON for creation. For updates, include the current `version` in the same object. `projectIds` is optional. When omitted or `null`, no projects are assigned on create and existing assignments are preserved on update. Send an empty list to clear all assignments.
 
 ```json
 {
@@ -211,7 +272,7 @@ Use this JSON for creation. For updates, include the current `version` in the sa
 }
 ```
 
-Name and email are required; email must be valid and unique. Department ID and salary are required and must be nonnegative. The department must exist. Each supplied project ID must be positive and refer to an existing project. Employee responses include `createdAt`, `createdBy`, `updatedAt`, and `updatedBy` alongside `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, `projectIds`, `salary`, and `version`.
+Name and email are required. Email must be valid and unique. Department ID and salary are required and must be nonnegative. The department must exist. Each supplied project ID must be positive and refer to an existing project. Employee responses include `createdAt`, `createdBy`, `updatedAt`, and `updatedBy` alongside `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, `projectIds`, `salary`, and `version`.
 
 The employee list accepts these query parameters:
 
@@ -229,7 +290,7 @@ Example:
 GET /api/employees?name=ash&departmentId=1&page=0&size=10&sort=name,asc
 ```
 
-The paginated response contains `content`, `page`, `size`, `totalElements`, `totalPages`, and `last`. Salary search endpoints return a list and use strict `>` and `<` comparisons for minimum and maximum searches; the range endpoints include both endpoints. All salary search parameters are optional in the current API. Searches with no matches return `200 OK` and `[]`.
+The paginated response contains `content`, `page`, `size`, `totalElements`, `totalPages`, and `last`. Salary search endpoints return a list and use strict `>` and `<` comparisons for minimum and maximum searches. The salary range includes both bounds. All salary search parameters are optional in the current API. Searches with no matches return `200 OK` and `[]`.
 
 ### Departments
 
@@ -239,9 +300,9 @@ The paginated response contains `content`, `page`, `size`, `totalElements`, `tot
 | `GET` | `/api/departments/{id}` | Fetch a department by ID |
 | `GET` | `/api/departments/name/{name}` | Fetch a department by exact name |
 | `GET` | `/api/departments/{id}/employees` | List employees assigned to a department |
-| `POST` | `/api/departments` | Create a department; returns `201 Created` |
+| `POST` | `/api/departments` | Create a department. Returns `201 Created` |
 | `PUT` | `/api/departments/{id}` | Rename a department |
-| `DELETE` | `/api/departments/{id}` | Delete a department; admin only, returns `204 No Content` |
+| `DELETE` | `/api/departments/{id}` | Delete a department. Admin only, returns `204 No Content` |
 
 Create with `{"name":"Engineering"}`. To update a record at version 2, send `{"name":"Engineering","version":2}`. The name is required, cannot be blank, and must be unique. A department cannot be deleted while employees are assigned to it.
 
@@ -251,9 +312,9 @@ Create with `{"name":"Engineering"}`. To update a record at version 2, send `{"n
 | --- | --- | --- |
 | `GET` | `/api/projects` | List projects |
 | `GET` | `/api/projects/{id}` | Fetch a project by ID |
-| `POST` | `/api/projects` | Create a project; returns `201 Created` |
+| `POST` | `/api/projects` | Create a project. Returns `201 Created` |
 | `PUT` | `/api/projects/{id}` | Rename a project |
-| `DELETE` | `/api/projects/{id}` | Delete a project; admin only, returns `204 No Content` |
+| `DELETE` | `/api/projects/{id}` | Delete a project. Admin only, returns `204 No Content` |
 
 Create with `{"name":"Payroll Modernization"}`. To update a record at version 2, send `{"name":"Payroll Modernization","version":2}`. A project name is required and cannot be blank. A project cannot be deleted while employees are assigned to it.
 
@@ -261,7 +322,7 @@ Create with `{"name":"Payroll Modernization"}`. To update a record at version 2,
 
 | Status | Meaning |
 | --- | --- |
-| `200 OK` | Successful read, update, assignment, or removal; empty list results are `[]` |
+| `200 OK` | Successful read, update, assignment, or removal. Empty list results are `[]` |
 | `201 Created` | Successful registration or resource creation |
 | `204 No Content` | Successful deletion |
 | `400 Bad Request` | Validation failure, malformed JSON, invalid parameter, or disallowed operation (such as deleting an in-use department/project) |
@@ -275,58 +336,17 @@ Application error bodies contain `timeStamp`, `status`, `error`, `message`, and 
 
 ## CORS
 
-Browser requests to `/api/**` are allowed from `http://localhost:5500`, `http://127.0.0.1:5500`, and `http://localhost:5173`. Allowed methods are `GET`, `POST`, `PUT`, `DELETE`, and `OPTIONS`; all request headers are allowed.
+Browser requests to `/api/**` are allowed from `http://localhost:5500`, `http://127.0.0.1:5500`, and `http://localhost:5173`. Allowed methods are `GET`, `POST`, `PUT`, `DELETE`, and `OPTIONS`. All request headers are allowed.
 
 ## Build and tests
 
-| Command | What it runs |
-| --- | --- |
-| `./mvnw test` | Runs the standard test suite, excluding `*IT` integration tests. |
-| `./mvnw clean package` | Cleans the build, runs the standard tests, and packages the application. |
-| `./mvnw clean verify` | Packages the application and runs both the standard and integration tests. |
-| `./mvnw -Dtest=EmployeeApiIT test` | Runs only the employee API integration tests. |
+Run the Maven Wrapper from each service directory. Start Docker before running either suite. Testcontainers provides PostgreSQL for both services and Redis for the employee service. The notification tests run Flyway migrations and exercise the welcome and history endpoints without a local database or `.env`.
 
-Start Docker before running integration tests. Testcontainers starts a temporary PostgreSQL database for `EmployeeApiIT` and `EmployeeRepositoryIT`. The first run may need to download the `postgres:18.6` image.
-
-[EmployeeApiIT](src/test/java/com/vvdn/ems/EmployeeApiIT.java) uses MockMvc to check employee creation and retrieval, input validation, missing records, and unauthenticated requests. It also verifies these scenarios.
-
-| Scenario | Expected result |
-| --- | --- |
-| Update an employee, then fetch it by ID | GET returns the updated name, email, and salary. |
-| Submit an outdated employee version after another user edits the record | PUT returns `409 Conflict`. The saved edit and its audit details remain unchanged. |
-| Delete an employee as `ADMIN`, then fetch it by ID | DELETE returns `204` and GET returns `404`. |
-| Create a second employee with the same email | POST returns `409 Conflict`. |
-| List 15 employees with `size=10` | Both pages report `totalElements=15`. Page 0 contains 10 employees and page 1 contains 5. |
-| Attempt deletion as `USER` | DELETE returns `403 Forbidden` and the employee remains accessible. |
-
-After `./mvnw clean verify`, open `target/site/jacoco/index.html` to review code coverage.
-
-## Continuous integration
-
-The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. It runs `./mvnw -B verify` with Java 25, then builds the Docker image as `ems:ci`.
-
-Download `coverage-reports` from the workflow run when JaCoCo output is available. On failure, the workflow also uploads available Surefire and Failsafe reports as `test-reports`.
-
-## Logs
-
-The development profile enables SQL output and debug logging for `com.vvdn.ems`, writing to `logs/ems-dev.log`. The production profile uses INFO root logging and writes to `logs/ems-prod.log`. The `logs/` directory is ignored by Git.
-
-## Project structure
-
-```text
-src/main/java/com/vvdn/ems/
-  config/       Application properties, CORS, security, and OpenAPI configuration
-  controller/   REST endpoints
-  dto/          Request and response records
-  exception/    API exceptions and global error handling
-  mapper/       MapStruct mappings
-  model/        JPA entities
-  repository/   Spring Data repositories
-  security/     JWT authentication and user details
-  service/      Business logic
-src/main/resources/
-  application*.yml
-  db/migration/ Flyway SQL migrations
-  static/       Static UI assets
-src/test/java/  Unit, MVC, security, application context, and integration tests
+```bash
+(cd employee-service && ./mvnw clean verify)
+(cd notification-service && ./mvnw clean verify)
 ```
+
+Run `./mvnw test` in `employee-service` for the token and notification client tests without Docker. Use `clean verify` for the complete suite, including [authentication and permissions](employee-service/src/test/java/com/vvdn/ems/AccessIT.java), [employee workflows](employee-service/src/test/java/com/vvdn/ems/EmployeeWorkflowIT.java), and [departments, projects and caching](employee-service/src/test/java/com/vvdn/ems/OrganizationIT.java). The employee coverage report is at `employee-service/target/site/jacoco/index.html`.
+
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. Its Java 25 matrix runs Maven verification and builds a Docker image for each service.
