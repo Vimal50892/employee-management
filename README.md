@@ -347,6 +347,6 @@ Run the Maven Wrapper from each service directory. Start Docker before running e
 (cd notification-service && ./mvnw clean verify)
 ```
 
-For a faster employee test run, use `./mvnw test` inside `employee-service` to skip the Failsafe integration tests. [EmployeeApiIT](employee-service/src/test/java/com/vvdn/ems/EmployeeApiIT.java) covers authentication, validation, pagination, role checks and conflicting updates. After verification, the employee coverage report is at `employee-service/target/site/jacoco/index.html`.
+Run `./mvnw test` in `employee-service` for the token and notification client tests without Docker. Use `clean verify` for the complete suite, including [authentication and permissions](employee-service/src/test/java/com/vvdn/ems/AccessIT.java), [employee workflows](employee-service/src/test/java/com/vvdn/ems/EmployeeWorkflowIT.java), and [departments, projects and caching](employee-service/src/test/java/com/vvdn/ems/OrganizationIT.java). The employee coverage report is at `employee-service/target/site/jacoco/index.html`.
 
 The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. Its Java 25 matrix runs Maven verification and builds a Docker image for each service.

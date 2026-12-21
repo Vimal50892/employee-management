@@ -9,6 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         service: [employee-service,notification-service]
     defaults:
@@ -19,33 +20,54 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
-
-      - name: Make maven wrapper executable
-        run: chmod +x mvnw
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
 
       - name: Build and run all tests
-        run: ./mvnw -B verify
+        shell: bash
+        run: |
+          if mvn -B --no-transfer-progress clean verify 2>&1 | tee maven.log; then
+            exit 0
+          fi
+          # Retry only repository throttling, never test or compilation failures.
+          grep -Ei 'Could not transfer.*(429|Too Many Requests)' maven.log || exit 1
+          echo "::warning::Maven Central rate limited this job. Retrying via Google's Central mirror."
+          mvn -B -U --no-transfer-progress -s ../.github/maven-mirror.xml clean verify 2>&1 | tee -a maven.log
 
       - name: Check that the docker image builds
-        run: docker build -t ems:ci .
+        run: docker build --build-arg JAR_SOURCE=verified -f Dockerfile -t ems:ci target
 
       - name: Upload test results if something fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports
+          name: test-reports-${{ matrix.service }}
           path: |
-            target/surefire-reports
-            target/failsafe-reports
+            ${{ matrix.service }}/maven.log
+            ${{ matrix.service }}/target/surefire-reports
+            ${{ matrix.service }}/target/failsafe-reports
 
       - name: Upload coverage reports
-        if: always()
+        if: always() && matrix.service == 'employee-service'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-reports
-          path: target/site/jacoco
+          path: ${{ matrix.service }}/target/site/jacoco
+
+  # Branch protection requires the exact check name "build".
+  required_build:
+    name: build
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both service builds to succeed
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: |
+          echo "Service builds finished with result $RESULT"
+          test "$RESULT" = success
