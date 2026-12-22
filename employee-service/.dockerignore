@@ -2,5 +2,5 @@ target
 .idea
 .git
 *.iml
-../.env
-../.env.example
+.env
+.env.*

@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/employee_management
-    username: postgres
-    password: vimal
+    url: ${PSQL_DB_URL}
+    username: ${PSQL_DB_USERNAME}
+    password: ${PSQL_DB_PASSWORD}
   jpa:
     show-sql: true
 logging:
@@ -11,5 +11,5 @@ logging:
   file:
     name: logs/ems-dev.log
 app:
-  jwt-secret: vCT7ZkLxRfpj0i6Bi90gvZqR/jt2NciBrg6GwWI4zT0=
+  jwt-secret: ${JWT_SECRET}
   jwt-expiration-ms: 3600000

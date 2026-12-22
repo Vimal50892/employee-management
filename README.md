@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml)
 
-Manage employees, departments and project assignments in a browser or through a REST API. When you create an employee, a second Spring Boot service records a welcome message asynchronously. It logs the message without sending email.
+Manage employees, departments and project assignments in a browser or through a REST API. When you create an employee, a second Spring Boot service sends a welcome email asynchronously through Gmail SMTP.
 
 ## Contents
 
@@ -20,52 +20,27 @@ You need Docker with Compose, OpenSSL and a Bash-compatible shell. Run the comma
 
 ### 1. Set up credentials
 
-Keep any existing `.env`. Otherwise, copy [the template](.env.example) and generate a JWT signing key.
+Copy the three templates. The commands preserve existing files. If you previously used one root file, follow the [migration notes](#configuration) before starting.
 
 ```bash
 cp -n .env.example .env
+cp -n employee-service/.env.example employee-service/.env
+cp -n notification-service/.env.example notification-service/.env
 openssl rand -base64 32
 ```
 
-Replace the placeholders in `.env`. Keep the supplied database URLs and service hostnames.
+Set both passwords in the root `.env`. Paste the generated key into `JWT_SECRET` in `employee-service/.env`. Keep the template's `dev` profile for this walkthrough and leave Docker hostnames unchanged. Set `SMTP_USERNAME` to the sending Gmail address and `SMTP_PASSWORD` to its app password in `notification-service/.env`. Creating an employee sends real mail. Use a recipient you control.
 
-| Variable | Local setting |
-| --- | --- |
-| `SPRING_PROFILES_ACTIVE` | `dev` for the walkthrough below |
-| `JWT_SECRET` | Paste the OpenSSL output |
-| `DB_USERNAME`, `DB_PASSWORD` | Choose a PostgreSQL username and password |
-| `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` | Choose a RabbitMQ username and password |
-
-### 2. Connect both services to RabbitMQ
-
-Save the following as `compose.local.yaml` in the repository root. The [base Compose file](docker-compose.yaml) passes only the broker password to the applications. The notification service also needs Spring's RabbitMQ environment names. This override supplies those settings and points the employee service's `dev` profile at the container database and generated signing key.
-
-```yaml
-services:
-  employee-service:
-    environment:
-      SPRING_DATASOURCE_URL: ${ES_DB_URL}
-      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      APP_JWT_SECRET: ${JWT_SECRET}
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
-  notification-service:
-    environment:
-      SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
-      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-```
-
-### 3. Start and check the stack
+### 2. Start and check the stack
 
 ```bash
-export COMPOSE_FILE=docker-compose.yaml:compose.local.yaml
+unset COMPOSE_FILE
 docker compose config --quiet
 docker compose up --build -d
 docker compose ps -a
 ```
 
-Keep using the same shell so Compose picks up both files. On first startup, PostgreSQL creates `employee_management` and runs [init.sql](docker/postgres/init.sql) to create `notifications`. Each service runs Flyway migrations against its own database.
+On first startup, PostgreSQL creates `employee_management` and runs [init.sql](docker/postgres/init.sql) to create `notifications`. Each service runs Flyway migrations against its own database.
 
 Wait for both health checks to report `UP` before creating employees.
 
@@ -74,12 +49,12 @@ curl -fsS http://localhost:8082/actuator/health
 curl -fsS http://localhost:8080/actuator/health
 ```
 
-### 4. Create your first employee
+### 3. Create your first employee
 
 1. Open the [login page](http://localhost:8080/login.html) and sign in with `admin` / `admin123` on a fresh development database.
 2. Create a department such as Engineering. Optionally create a project to assign.
 3. Create an employee in that department using a unique email address.
-4. Open [notification history](http://localhost:8082/api/notifications) and look for a welcome message with the employee's ID. Refresh after a moment if needed.
+4. Open [notification history](http://localhost:8082/api/notifications) and look for a delivery record with the employee's ID. Refresh after a moment if needed.
 
 **Use the development account only on an isolated local stack.** The `dev` profile creates it if the username is available. Switching to `prod` skips account creation but leaves existing accounts in PostgreSQL. **Create account** always registers a regular `USER`.
 
@@ -94,6 +69,7 @@ flowchart LR
     Q -->|Consume| N[Notification service]
     Q -->|Rejected after retries| D[Dead-letter queue]
     N --> ND[(notifications)]
+    N -->|STARTTLS| M[Gmail SMTP]
     C -->|HTTP 8082| N
     subgraph PostgreSQL
         ED
@@ -126,44 +102,42 @@ notification-service/
   src/test/                             History, duplicate delivery and dead-letter tests
 docker/postgres/init.sql                Creates the second database on first initialization
 docker-compose.yaml                     Both services and shared infrastructure
-.env.example                            Root configuration template
+.env.example                            Shared credentials
+employee-service/.env.example           Employee configuration
+notification-service/.env.example       Notification configuration
 .github/workflows/ci.yml                Verification and image builds
 ```
 
 ## Configuration
 
-Compose reads the root `.env` for substitution. The table describes the [base file](docker-compose.yaml) together with the local override from the quick start. Keep credentials out of Git.
+[Docker Compose](docker-compose.yaml) reads the root `.env` for substitution and loads each application's own file through `env_file`. Commit the templates only.
 
-| Root variable | Compose value | Where it goes |
-| --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | `dev` or `prod` | Employee profile. Only `dev` seeds an administrator. |
-| `JWT_SECRET` | Base64 key from `openssl rand -base64 32` | JWT signing via `JWT_SECRET` in prod or `APP_JWT_SECRET` in the override |
-| `DB_USERNAME`, `DB_PASSWORD` | Shared PostgreSQL credentials | PostgreSQL initialization, employee `PSQL_DB_USERNAME` and `PSQL_DB_PASSWORD`, notification `DB_USERNAME` and `DB_PASSWORD` |
-| `ES_DB_URL` | `jdbc:postgresql://db:5432/employee_management` | Employee `PSQL_DB_URL` and the override's `SPRING_DATASOURCE_URL` |
-| `NS_DB_URL` | `jdbc:postgresql://db:5432/notifications` | Notification `DB_URL` |
-| `REDIS_HOST` | `redis` | Employee cache, port 6379 |
-| `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` | Shared broker credentials | Broker default user, employee `RABBITMQ_*` and notification `SPRING_RABBITMQ_*` |
-| `NOTIFICATION_URL` | `http://notification-service:8082` | Base URL for the HTTP client. Employee creation uses RabbitMQ. |
+| File | Settings |
+| --- | --- |
+| [Root](.env.example) | `DB_USERNAME` and `DB_PASSWORD` initialize PostgreSQL and authenticate both services. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` configure the broker and both clients. |
+| [Employee](employee-service/.env.example) | `SPRING_PROFILES_ACTIVE` selects `dev` or `prod`. Only `dev` seeds an administrator. Both profiles use `JWT_SECRET` and `PSQL_DB_URL`. `REDIS_HOST` configures the cache. |
+| [Notification](notification-service/.env.example) | `DB_URL` selects the notifications database. `SMTP_USERNAME` and `SMTP_PASSWORD` configure Gmail SMTP. |
 
-Compose sets `RABBITMQ_HOST` to `rabbitmq` for the employee service. The override sets `SPRING_RABBITMQ_HOST` for the notification service. Both use port 5672.
+Compose sets `RABBITMQ_HOST=rabbitmq` for both services. It maps the shared database credentials to `PSQL_DB_USERNAME` and `PSQL_DB_PASSWORD` for employees and keeps the original names for notifications. These explicit settings take precedence over duplicate service file entries.
 
-The employee service defaults to [dev](employee-service/src/main/resources/application-dev.yml), which includes local database and signing defaults. The override replaces them with the root settings. The [prod profile](employee-service/src/main/resources/application-prod.yml) reads database and JWT values from the environment. Keep this walkthrough on a private development machine because Compose publishes infrastructure ports and the notification API accepts anonymous requests.
+**Migrating from a single file** — Move the employee settings listed above out of the root file, renaming `ES_DB_URL` to `PSQL_DB_URL`. Move `NS_DB_URL` to the notification file as `DB_URL`. Preserve any SMTP settings. Remove duplicate shared credentials from the service files. Retire the old `compose.local.yaml` override and unset `COMPOSE_FILE`.
+
+Keep this walkthrough on a private development machine because Compose publishes infrastructure ports and the notification API accepts anonymous requests.
 
 ## Develop with Java 25
 
-First configure the root `.env` as described in [the quick start](#run-locally-with-docker-compose). If the full stack is running, stop the application containers with `docker compose stop employee-service notification-service`. Start only the dependencies with `docker compose up -d db redis rabbitmq`. Use the included Maven wrappers and JDK 25.
+Configure all three files as in the [quick start](#run-locally-with-docker-compose). Stop any running application containers with `docker compose stop employee-service notification-service`, then start dependencies with `docker compose up -d db redis rabbitmq`.
 
-In each terminal, export the settings below from the repository root. Replace the placeholders with the values from the root `.env`. These host connections use PostgreSQL's published port 5433 and the default localhost addresses for Redis and RabbitMQ.
+Both applications import `.env` as Java properties from their working directory. Run from each service directory with JDK 25. In each terminal, export the shared credentials from the root file and override Docker addresses for host access. Replace the four credential placeholders with your values.
 
 ```bash
 export DB_USERNAME='<DB_USERNAME>' DB_PASSWORD='<DB_PASSWORD>'
-export DB_URL=jdbc:postgresql://localhost:5433/notifications
-export SPRING_PROFILES_ACTIVE=dev
-export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/employee_management
-export SPRING_DATASOURCE_USERNAME="$DB_USERNAME" SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD"
-export APP_JWT_SECRET='<JWT_SECRET>'
 export RABBITMQ_USERNAME='<RABBITMQ_USERNAME>' RABBITMQ_PASSWORD='<RABBITMQ_PASSWORD>'
-export SPRING_RABBITMQ_USERNAME="$RABBITMQ_USERNAME" SPRING_RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD"
+export DB_URL=jdbc:postgresql://localhost:5433/notifications
+export PSQL_DB_URL=jdbc:postgresql://localhost:5433/employee_management
+export PSQL_DB_USERNAME="$DB_USERNAME" PSQL_DB_PASSWORD="$DB_PASSWORD"
+export REDIS_HOST=localhost
+export SPRING_PROFILES_ACTIVE=dev
 ```
 
 Run each command in a separate terminal from the repository root. Start the notification service first so it can declare the queue.
@@ -391,20 +365,15 @@ The notification API on port 8082 has no authentication. Keep it private because
 
 | Request | Result |
 | --- | --- |
-| `GET /api/notifications` | Latest 50 messages, newest first |
+| `GET /api/notifications` | Latest 50 delivery records, newest first |
 | `GET /api/notifications?employeeId=1` | History for one employee |
-| `POST /api/notifications/welcome` | Directly records a message using `employeeId`, `name` and `email`, bypassing the listener's duplicate check |
+
+Only RabbitMQ events trigger welcome email. The history API returns delivery status and does not store the email body. Migration V3 drops previously stored message text. Back up existing history before upgrading if you need it.
 
 <details>
-<summary>Record a welcome message directly and read its history</summary>
-
-Use an employee ID without an existing welcome. Direct calls still obey the database uniqueness constraint. Supply a non-null ID, a nonblank name and a valid email address.
+<summary>Read delivery history</summary>
 
 ```bash
-curl -fsS http://localhost:8082/api/notifications/welcome \
-  -H 'Content-Type: application/json' \
-  -d '{"employeeId":8,"name":"Sam Lee","email":"sam@example.com"}'
-
 curl -fsS 'http://localhost:8082/api/notifications?employeeId=8'
 ```
 
@@ -416,7 +385,7 @@ Example history response
     "id": 12,
     "employeeId": 8,
     "recipient": "sam@example.com",
-    "message": "Welcome to the company, Sam Lee!",
+    "status": "SENT",
     "createdAt": "2026-01-15T10:05:00Z"
   }
 ]
@@ -496,11 +465,11 @@ The name cache clears on rename so the old name cannot keep resolving to a stale
 ## RabbitMQ delivery
 
 1. The employee service saves the employee and raises an application event inside the transaction. The [publisher](employee-service/src/main/java/com/vvdn/ems/event/EmployeeEventPublisher.java) sends JSON to the `employee.events` topic exchange **after commit**, using routing key `employee.created`.
-2. The [notification service](notification-service/src/main/java/com/vvdn/notification/config/RabbitConfig.java) binds the durable `notification.employee-created` queue to that key. The [listener](notification-service/src/main/java/com/vvdn/notification/event/EmployeeCreatedListener.java) maps `employeeName` to `name` and skips employees with an existing `WELCOME` record.
-3. PostgreSQL enforces [uniqueness on employee ID and type](notification-service/src/main/resources/db/migration/V2__notification_type_unique.sql), including concurrent writes. The service logs the welcome text and recipient.
+2. The [notification service](notification-service/src/main/java/com/vvdn/notification/config/RabbitConfig.java) binds the durable `notification.employee-created` queue to that key. The [listener](notification-service/src/main/java/com/vvdn/notification/event/EmployeeCreatedListener.java) accepts `name` and the legacy alias `employeeName`.
+3. PostgreSQL enforces [uniqueness on employee ID and type](notification-service/src/main/resources/db/migration/V2__notification_type_unique.sql), including concurrent writes. The service locks the row during delivery. It skips `SENT` and historical `RECORDED` rows. SMTP acceptance changes `PENDING` to `SENT`. A mail error commits `FAILED` and triggers a retry using the same row.
 4. The [listener configuration](notification-service/src/main/resources/application.yaml) allows three retries with a one-second initial delay and a multiplier of two. After retries are exhausted, rejected messages route through `employee.events.dlx` to `notification.employee-created.dlq`.
 
-**Delivery limits.** The employee commit and broker publish are separate operations. A failed publish leaves the employee in PostgreSQL. Consumer retries only cover messages that reach the queue. On a fresh broker, start the notification service before creating employees so its queue and binding exist.
+**Delivery limits.** SMTP acceptance does not guarantee inbox delivery. A crash after acceptance but before the database commit can cause duplicate email. The employee commit and broker publish are separate operations. A failed publish leaves the employee in PostgreSQL. Consumer retries only cover messages that reach the queue. On a fresh broker, start the notification service before creating employees so its queue and binding exist.
 
 <details>
 <summary>Example employee.created event</summary>
@@ -508,7 +477,7 @@ The name cache clears on rename so the old name cannot keep resolving to a stale
 ```json
 {
   "employeeId": 7,
-  "employeeName": "Asha Nair",
+  "name": "Asha Nair",
   "email": "asha.nair@example.com",
   "createdAt": "2026-01-15T10:00:00Z"
 }
@@ -525,15 +494,15 @@ With JDK 25 and Docker running, execute both suites from the repository root. In
 (cd notification-service && ./mvnw clean verify)
 ```
 
-For a faster check without Docker, run `(cd employee-service && ./mvnw test)` for the token and HTTP client unit tests. Use `clean verify` for the full suites, including Maven Failsafe integration tests.
+For a faster check without Docker, run `(cd employee-service && ./mvnw test)` for the token unit tests. Use `clean verify` for the full suites, including Maven Failsafe integration tests.
 
 | Suite | What it verifies |
 | --- | --- |
 | [AccessIT](employee-service/src/test/java/com/vvdn/ems/AccessIT.java) | Login, bearer tokens and role checks |
 | [EmployeeWorkflowIT](employee-service/src/test/java/com/vvdn/ems/EmployeeWorkflowIT.java) | Audit fields, stale writes, validation, filters and event publication through a mocked RabbitTemplate |
 | [OrganizationIT](employee-service/src/test/java/com/vvdn/ems/OrganizationIT.java) | Department caching, version conflicts, assignments and deletion rules |
-| [NotificationHistoryTest](notification-service/src/test/java/com/vvdn/notification/NotificationHistoryTest.java) | PostgreSQL persistence, request validation, ordering and the 50-message limit |
-| [EmployeeCreatedListenerIT](notification-service/src/test/java/com/vvdn/notification/EmployeeCreatedListenerIT.java) | RabbitMQ delivery, duplicate events and dead-letter routing |
+| [NotificationHistoryTest](notification-service/src/test/java/com/vvdn/notification/NotificationHistoryTest.java) | Failed and retried sends, read-only history, ordering and the 50-record limit |
+| [EmployeeCreatedListenerIT](notification-service/src/test/java/com/vvdn/notification/EmployeeCreatedListenerIT.java) | RabbitMQ retries with mocked SMTP, duplicate suppression and dead-letter routing |
 
 Testcontainers provisions PostgreSQL for both services, Redis for employee tests and RabbitMQ for notification tests. The employee JaCoCo report is at `employee-service/target/site/jacoco/index.html`. Each module writes test results under `target/surefire-reports` and `target/failsafe-reports`.
 

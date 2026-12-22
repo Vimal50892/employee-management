@@ -4,7 +4,7 @@ import java.time.Instant;
 
 public record EmployeeCreatedEvent(
         Long employeeId,
-        String employeeName,
+        String name,
         String email,
         Instant createdAt
 ) {

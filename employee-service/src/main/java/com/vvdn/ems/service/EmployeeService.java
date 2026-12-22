@@ -1,7 +1,6 @@
 package com.vvdn.ems.service;
 
 
-import com.vvdn.ems.client.NotificationClient;
 import com.vvdn.ems.dto.EmployeeRequest;
 import com.vvdn.ems.dto.EmployeeResponse;
 import com.vvdn.ems.dto.PageResponse;
