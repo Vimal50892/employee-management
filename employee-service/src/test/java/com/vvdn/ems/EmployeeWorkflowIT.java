@@ -62,7 +62,7 @@ class EmployeeWorkflowIT extends ApiFixture {
                 eq(RabbitConfig.EMPLOYEE_CREATED_KEY), published.capture());
         var event = published.getValue();
         assertThat(event.employeeId()).isEqualTo(1L);
-        assertThat(event.employeeName()).isEqualTo("Kay");
+        assertThat(event.name()).isEqualTo("Kay");
         assertThat(event.email()).isEqualTo("k@example.org");
         assertThat(event.createdAt()).isNotNull();
         verifyNoMoreInteractions(rabbitTemplate);
