@@ -34,8 +34,6 @@ public class NotificationService {
         this.sender = sender;
     }
 
-    // Keep the row locked across SMTP so concurrent deliveries cannot both send.
-    // Commit FAILED before propagating the exception to RabbitMQ for retry.
     @Transactional(noRollbackFor = MailException.class)
     public void sendWelcome(@Valid WelcomeRequest req) {
         notificationRepository.insertIfAbsent(req.employeeId(), req.email(), WELCOME);

@@ -2,25 +2,19 @@
 
 [![CI](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vimal50892/employee-management/actions/workflows/ci.yml)
 
-Manage employees, departments and project assignments in a browser or through a REST API. When you create an employee, a second Spring Boot service sends a welcome email asynchronously through Gmail SMTP.
+Manage employees, departments, salaries and project assignments through a browser or REST API. Creating an employee also queues a welcome email. You can check delivery history and replay failed notifications after fixing the cause.
 
-## Contents
+[Quick start](#quick-start) · [Architecture](#architecture) · [API guide](#api-guide) · [Email delivery and recovery](#email-delivery-and-recovery) · [Local development](#local-development) · [Testing](#testing) · [Troubleshooting](#troubleshooting)
 
-- [Quick start](#run-locally-with-docker-compose) · [Architecture and technology](#architecture-and-technology) · [Project structure](#project-structure)
-- [Configuration](#configuration) · [Develop with Java 25](#develop-with-java-25)
-- [Authentication and permissions](#authentication-and-permissions) · [CORS](#cors)
-- [API reference](#api-reference) · [Employees](#employees) · [Departments](#departments) · [Projects](#projects) · [Notifications](#notifications)
-- [Validation and errors](#validation-and-errors) · [Auditing and optimistic locking](#auditing-and-optimistic-locking)
-- [Redis caching](#redis-caching) · [RabbitMQ delivery](#rabbitmq-delivery)
-- [Testing and CI](#testing-and-ci) · [Troubleshooting and shutdown](#troubleshooting-and-shutdown)
+## Quick start
 
-## Run locally with Docker Compose
+Use Docker Compose, Bash and OpenSSL. Run commands from the repository root. The Dockerfiles build both Spring Boot services with Java 25.
 
-You need Docker with Compose, OpenSSL and a Bash-compatible shell. Run the commands from the repository root. Docker builds both services with Java 25.
+> **Upgrading an existing stack?** Read [Preserve broker data](#preserve-broker-data) before running Compose. Recreating an older RabbitMQ container can leave its messages behind.
 
-### 1. Set up credentials
+### 1. Configure the stack
 
-Copy the three templates. The commands preserve existing files. If you previously used one root file, follow the [migration notes](#configuration) before starting.
+Copy the templates without overwriting existing settings. The last command generates a signing key.
 
 ```bash
 cp -n .env.example .env
@@ -29,489 +23,297 @@ cp -n notification-service/.env.example notification-service/.env
 openssl rand -base64 32
 ```
 
-Set both passwords in the root `.env`. Paste the generated key into `JWT_SECRET` in `employee-service/.env`. Keep the template's `dev` profile for this walkthrough and leave Docker hostnames unchanged. Set `SMTP_USERNAME` to the sending Gmail address and `SMTP_PASSWORD` to its app password in `notification-service/.env`. Creating an employee sends real mail. Use a recipient you control.
+| File | What to set |
+| --- | --- |
+| [`.env`](.env.example) | Choose `DB_PASSWORD` and `RABBITMQ_PASSWORD`. The default usernames are both `ems`. |
+| [`employee-service/.env`](employee-service/.env.example) | Paste the generated key into `JWT_SECRET`. Keep `SPRING_PROFILES_ACTIVE=dev` for this walkthrough. |
+| [`notification-service/.env`](notification-service/.env.example) | Enter the sending Gmail address in `SMTP_USERNAME` and its app password in `SMTP_PASSWORD`. Copy the **same** `JWT_SECRET` here to enable administrator replay. |
 
-### 2. Start and check the stack
+Keep the database URLs and Redis hostname from the templates when using Compose. Keep secrets out of version control.
+
+### 2. Start both services
 
 ```bash
-unset COMPOSE_FILE
 docker compose config --quiet
-docker compose up --build -d
+docker compose up -d --build
 docker compose ps -a
 ```
 
-On first startup, PostgreSQL creates `employee_management` and runs [init.sql](docker/postgres/init.sql) to create `notifications`. Each service runs Flyway migrations against its own database.
-
-Wait for both health checks to report `UP` before creating employees.
+Wait for both health endpoints to report `UP`. On a fresh broker, the notification service needs time to declare its queue and binding before the first employee is created.
 
 ```bash
 curl -fsS http://localhost:8082/actuator/health
 curl -fsS http://localhost:8080/actuator/health
 ```
 
-### 3. Create your first employee
+### 3. Create an employee and check delivery
 
-1. Open the [login page](http://localhost:8080/login.html) and sign in with `admin` / `admin123` on a fresh development database.
-2. Create a department such as Engineering. Optionally create a project to assign.
-3. Create an employee in that department using a unique email address.
-4. Open [notification history](http://localhost:8082/api/notifications) and look for a delivery record with the employee's ID. Refresh after a moment if needed.
+1. Open the [login page](http://localhost:8080/login.html). On a fresh development database, sign in with `admin` and `admin123`.
+2. Create a department such as Engineering. Create a project if you want to assign it immediately.
+3. Add an employee with a salary, the department and a unique email address **you control**. This sends real email.
+4. Open [notification history](http://localhost:8082/api/notifications). Find the employee ID and refresh until the status changes. `SENT` means the SMTP server accepted the email. For `FAILED`, see [Email delivery and recovery](#email-delivery-and-recovery).
 
-**Use the development account only on an isolated local stack.** The `dev` profile creates it if the username is available. Switching to `prod` skips account creation but leaves existing accounts in PostgreSQL. **Create account** always registers a regular `USER`.
+**Keep this stack on a private development machine.** Compose publishes database, cache and broker ports. Notification history exposes recipient addresses without authentication. The `dev` profile creates the default administrator if the username is available. Switching to `prod` leaves existing accounts in the database.
 
-## Architecture and technology
+## Architecture
 
 ```mermaid
 flowchart LR
-    C[Browser or API client] -->|HTTP 8080| E[Employee service]
-    E --> ED[(employee_management)]
-    E -->|Department lookups| R[(Redis)]
+    Client[Browser or API client] --> E[Employee service]
+    E --> DB[(employee_management)]
+    E --> R[(Redis)]
     E -->|employee.created| Q[RabbitMQ]
-    Q -->|Consume| N[Notification service]
-    Q -->|Rejected after retries| D[Dead-letter queue]
-    N --> ND[(notifications)]
-    N -->|STARTTLS| M[Gmail SMTP]
-    C -->|HTTP 8082| N
-    subgraph PostgreSQL
-        ED
-        ND
-    end
+    Q --> N[Notification service]
+    N --> H[(notifications)]
+    N --> M[Gmail SMTP]
+    Client -->|History or admin replay| N
+    Q -->|Rejected delivery| D[Dead-letter queue]
+    D -->|Manual replay| N
+    N -->|Republish| Q
 ```
 
-Each employee belongs to one department and can join multiple projects. Login accounts are separate from employee records. Registration grants access to the application. Creating an employee triggers the welcome workflow.
-
-| Component | Implementation | Local access |
+| Component | Local address | Responsibility |
 | --- | --- | --- |
-| [Employee service](employee-service/pom.xml) | Java 25, Spring Boot 4.2.0, Spring Security, JWT, Spring Data JPA, springdoc | [Web UI](http://localhost:8080/login.html) · [Swagger](http://localhost:8080/swagger-ui/index.html) |
-| [Notification service](notification-service/pom.xml) | Java 25, Spring Boot 4.2.1, Spring AMQP, Spring Data JPA | [History](http://localhost:8082/api/notifications) |
-| Database | PostgreSQL 18.6, Flyway migrations per service, Hibernate schema validation | `localhost:5433` |
-| Cache | Redis 7, Spring Cache | `localhost:6379` |
-| Messaging | RabbitMQ 4 with management UI | AMQP on `localhost:5672` · [Console](http://localhost:15672) |
-| Build | Maven wrappers, Docker Compose, GitHub Actions | JDK 25 for host builds |
+| [Employee service](employee-service/) | [localhost:8080](http://localhost:8080/login.html) | Serves the UI, authenticates users, manages records and publishes employee creation events |
+| [Notification service](notification-service/) | [localhost:8082](http://localhost:8082/api/notifications) | Consumes events, sends welcome emails, records outcomes and handles replay |
+| PostgreSQL 18.6 | `localhost:5433` | Hosts separate employee and notification databases |
+| Redis 7 | `localhost:6379` | Caches department lookups for ten minutes |
+| RabbitMQ 4 | `localhost:5672` · [Management console](http://localhost:15672) | Routes employee events and retains rejected messages |
 
-## Project structure
+On first initialization, PostgreSQL creates `employee_management` and runs [init.sql](docker/postgres/init.sql) to create `notifications`. Each service applies its own Flyway migrations and validates its schema at startup.
 
-```text
-employee-service/
-  src/main/java/com/vvdn/ems/           Controllers, security, services and event publisher
-  src/main/resources/static/            Browser UI, JavaScript and CSS
-  src/main/resources/db/migration/      Employee, organization, user and audit schemas
-  src/test/                             Access, workflow, caching and token tests
-notification-service/
-  src/main/java/com/vvdn/notification/  RabbitMQ listener, welcome messages and history API
-  src/main/resources/db/migration/      Notification schema and uniqueness constraint
-  src/test/                             History, duplicate delivery and dead-letter tests
-docker/postgres/init.sql                Creates the second database on first initialization
-docker-compose.yaml                     Both services and shared infrastructure
-.env.example                            Shared credentials
-employee-service/.env.example           Employee configuration
-notification-service/.env.example       Notification configuration
-.github/workflows/ci.yml                Verification and image builds
-```
+The [department service](employee-service/src/main/java/com/vvdn/ems/service/DepartmentService.java) caches the department list, individual IDs and exact names. Creating a department invalidates the list. Renaming or deleting one also evicts its ID and clears name lookups. Employee and salary searches query PostgreSQL directly.
 
-## Configuration
+## API guide
 
-[Docker Compose](docker-compose.yaml) reads the root `.env` for substitution and loads each application's own file through `env_file`. Commit the templates only.
+Explore the employee endpoints in [Swagger UI](http://localhost:8080/swagger-ui/index.html) or download the [OpenAPI specification](http://localhost:8080/v3/api-docs). All paths in this section use port `8080` unless marked otherwise.
 
-| File | Settings |
+### Authentication and roles
+
+`POST /api/auth/register` creates a regular `USER`. `POST /api/auth/login` returns `token`, `username` and `role`. Both accept a JSON object with nonblank `username` and `password`. Send the token as `Authorization: Bearer <token>`. It expires after one hour.
+
+| Access | Operations |
 | --- | --- |
-| [Root](.env.example) | `DB_USERNAME` and `DB_PASSWORD` initialize PostgreSQL and authenticate both services. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` configure the broker and both clients. |
-| [Employee](employee-service/.env.example) | `SPRING_PROFILES_ACTIVE` selects `dev` or `prod`. Only `dev` seeds an administrator. Both profiles use `JWT_SECRET` and `PSQL_DB_URL`. `REDIS_HOST` configures the cache. |
-| [Notification](notification-service/.env.example) | `DB_URL` selects the notifications database. `SMTP_USERNAME` and `SMTP_PASSWORD` configure Gmail SMTP. |
+| Public | Register, sign in, open the UI or API docs, check health, read notification history on port 8082 |
+| USER and ADMIN | Read employees, departments and projects, create or edit employees, assign and remove projects |
+| ADMIN only | Delete employees, manage departments and projects, replay dead letters on port 8082 |
 
-Compose sets `RABBITMQ_HOST=rabbitmq` for both services. It maps the shared database credentials to `PSQL_DB_USERNAME` and `PSQL_DB_PASSWORD` for employees and keeps the original names for notifications. These explicit settings take precedence over duplicate service file entries.
+### Create an employee from the terminal
 
-**Migrating from a single file** — Move the employee settings listed above out of the root file, renaming `ES_DB_URL` to `PSQL_DB_URL`. Move `NS_DB_URL` to the notification file as `DB_URL`. Preserve any SMTP settings. Remove duplicate shared credentials from the service files. Retire the old `compose.local.yaml` override and unset `COMPOSE_FILE`.
-
-Keep this walkthrough on a private development machine because Compose publishes infrastructure ports and the notification API accepts anonymous requests.
-
-## Develop with Java 25
-
-Configure all three files as in the [quick start](#run-locally-with-docker-compose). Stop any running application containers with `docker compose stop employee-service notification-service`, then start dependencies with `docker compose up -d db redis rabbitmq`.
-
-Both applications import `.env` as Java properties from their working directory. Run from each service directory with JDK 25. In each terminal, export the shared credentials from the root file and override Docker addresses for host access. Replace the four credential placeholders with your values.
+This example uses `curl` and `jq` on a fresh development stack. It creates a department and uses the returned ID. If Engineering already exists, fetch it with `GET /api/departments/name/Engineering` instead of creating it again.
 
 ```bash
-export DB_USERNAME='<DB_USERNAME>' DB_PASSWORD='<DB_PASSWORD>'
-export RABBITMQ_USERNAME='<RABBITMQ_USERNAME>' RABBITMQ_PASSWORD='<RABBITMQ_PASSWORD>'
-export DB_URL=jdbc:postgresql://localhost:5433/notifications
-export PSQL_DB_URL=jdbc:postgresql://localhost:5433/employee_management
-export PSQL_DB_USERNAME="$DB_USERNAME" PSQL_DB_PASSWORD="$DB_PASSWORD"
-export REDIS_HOST=localhost
-export SPRING_PROFILES_ACTIVE=dev
-```
-
-Run each command in a separate terminal from the repository root. Start the notification service first so it can declare the queue.
-
-```bash
-(cd notification-service && ./mvnw spring-boot:run)
-(cd employee-service && ./mvnw spring-boot:run)
-```
-
-## Authentication and permissions
-
-The employee service issues JWTs valid for one hour. Send `Authorization: Bearer <token>` on protected requests. Missing or invalid credentials return `401` on protected routes. A signed-in user without the required role receives `403`.
-
-| Operation | Public | USER | ADMIN |
-| --- | :---: | :---: | :---: |
-| Register, sign in, open the UI, Swagger, OpenAPI or health endpoint | Yes | Yes | Yes |
-| Read employees, departments and projects | — | Yes | Yes |
-| Create or edit employees, assign or remove projects | — | Yes | Yes |
-| Delete employees | — | — | Yes |
-| Create, edit or delete departments and projects | — | — | Yes |
-
-### Account endpoints
-
-| Method | Endpoint | Behavior |
-| --- | --- | --- |
-| `POST` | `/api/auth/register` | Register a `USER`. Returns `201 Created` |
-| `POST` | `/api/auth/login` | Authenticate and return a JWT, username, and role |
-
-Both endpoints accept `{"username":"...","password":"..."}`. Neither field can be blank. Duplicate usernames return `409 Conflict`. Invalid credentials return `401 Unauthorized`.
-
-<details>
-<summary>Register, sign in and call a protected endpoint</summary>
-
-```bash
-curl -i -X POST http://localhost:8080/api/auth/register \
+API=http://localhost:8080/api
+TOKEN=$(curl -fsS "$API/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"username":"asha","password":"change-me"}'
+  -d '{"username":"admin","password":"admin123"}' | jq -er '.token')
+AUTH="Authorization: Bearer $TOKEN"
+
+DEPT_ID=$(curl -fsS "$API/departments" -H "$AUTH" \
+  -H 'Content-Type: application/json' -d '{"name":"Engineering"}' | jq -er '.id')
+
+read -rp 'Recipient email address: ' EMAIL
+EMPLOYEE=$(jq -n --arg email "$EMAIL" --argjson dept "$DEPT_ID" \
+  '{name:"Asha Rao", email:$email, departmentId:$dept, salary:75000}' |
+  curl -fsS "$API/employees" -H "$AUTH" -H 'Content-Type: application/json' -d @-)
+echo "$EMPLOYEE" | jq
+EMPLOYEE_ID=$(echo "$EMPLOYEE" | jq -er '.id')
+curl -fsS "http://localhost:8082/api/notifications?employeeId=$EMPLOYEE_ID" | jq
 ```
 
-Log in to receive a signed JWT.
-
-```bash
-curl -X POST http://localhost:8080/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"asha","password":"change-me"}'
-```
-
-Copy the `token` value from the login response.
-
-```json
-{
-  "token": "<jwt>",
-  "username": "asha",
-  "role": "USER"
-}
-```
-
-Pass the token as a bearer token on protected requests.
-
-```bash
-curl http://localhost:8080/api/employees \
-  -H 'Authorization: Bearer <jwt>'
-```
-
-</details>
-
-## CORS
-
-The employee service accepts cross-origin requests to `/api/**` from `http://localhost:5500`, `http://127.0.0.1:5500`, and `http://localhost:5173`. Allowed methods are `GET`, `POST`, `PUT`, `DELETE`, and `OPTIONS`. All request headers are allowed.
-
-## API reference
-
-Use [Swagger UI](http://localhost:8080/swagger-ui/index.html) to try the employee API or import the [OpenAPI JSON](http://localhost:8080/v3/api-docs). The examples use port 8080 except for [notifications](#notifications) on 8082. Substitute IDs and versions from your own responses.
+The final request can return `[]` while the consumer is still processing the event. Repeat that request to check progress.
 
 ### Employees
 
-| Method | Endpoint | Behavior |
+| Method | Path | Result |
 | --- | --- | --- |
-| `GET` | `/api/employees` | List employees, with optional filters and pagination |
-| `GET` | `/api/employees/{id}` | Fetch one employee |
-| `POST` | `/api/employees` | Create an employee. Returns `201 Created` |
-| `PUT` | `/api/employees/{id}` | Replace employee details |
-| `DELETE` | `/api/employees/{id}` | Delete an employee. Admin only, returns `204 No Content` |
-| `GET` | `/api/employees/salary?salary={amount}` | Find employees with exactly the given salary |
-| `GET` | `/api/employees/salaryMin?minSalary={amount}` | Find employees earning more than the given amount |
-| `GET` | `/api/employees/salaryMax?maxSalary={amount}` | Find employees earning less than the given amount |
-| `GET` | `/api/employees/salaryRange?minSalary={amount}&maxSalary={amount}` | Find employees in the inclusive salary range |
-| `POST` | `/api/employees/{id}/projects/{projectId}` | Assign an existing project. Returns the updated employee |
-| `DELETE` | `/api/employees/{id}/projects/{projectId}` | Remove a project assignment and return the updated employee |
+| GET | `/api/employees` | Filtered page of employees |
+| POST | `/api/employees` | New employee and HTTP 201 |
+| GET, PUT, DELETE | `/api/employees/{id}` | Read, replace or delete one employee |
+| POST, DELETE | `/api/employees/{id}/projects/{projectId}` | Assign or remove a project and return the updated employee |
+| GET | `/api/employees/salary?salary=75000` | Exact salary |
+| GET | `/api/employees/salaryMin?minSalary=50000` | Salary strictly above the minimum |
+| GET | `/api/employees/salaryMax?maxSalary=90000` | Salary strictly below the maximum |
+| GET | `/api/employees/salaryRange?minSalary=50000&maxSalary=90000` | Salary within both bounds, inclusive |
 
-Name and email are required. Email must be valid and unique. Department ID and salary are required and must be nonnegative. The department must exist. Each supplied project ID must be positive and refer to an existing project. Employee responses include `createdAt`, `createdBy`, `updatedAt`, and `updatedBy` alongside `id`, `name`, `departmentId`, `departmentName`, `email`, `projectNames`, `projectIds`, `salary`, and `version`.
-
-Use these parameters to filter and page through `GET /api/employees`.
-
-| Parameter | Meaning | Default |
-| --- | --- | --- |
-| `name` | Case-insensitive partial name match | No filter |
-| `departmentId` | Exact department ID | No filter |
-| `page` | Zero-based page number | `0` |
-| `size` | Page size | `10` |
-| `sort` | Property and direction, such as `name,asc` | `name,asc` |
-
-The paginated response contains `content`, `page`, `size`, `totalElements`, `totalPages`, and `last`. Salary search endpoints return a list and use strict `>` and `<` comparisons for minimum and maximum searches. The salary range includes both bounds. All salary search parameters are optional in the current API. Searches with no matches return `200 OK` and `[]`.
-
-For `projectIds`, omission or `null` creates an employee without assignments and preserves existing assignments on update. Pass `[]` to clear assignments or supply the complete replacement list.
-
-<details>
-<summary>Create an employee and inspect the 201 response</summary>
-
-Use an existing department and projects. Omit `projectIds` if you have no projects yet.
-
-```http
-POST /api/employees HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"name":"Asha Nair","email":"asha.nair@example.com","departmentId":1,"salary":85000,"projectIds":[2]}
-```
-
-Example response
-
-```json
-{
-  "id": 7,
-  "name": "Asha Nair",
-  "departmentId": 1,
-  "departmentName": "Engineering",
-  "email": "asha.nair@example.com",
-  "projectNames": ["Payroll"],
-  "salary": 85000,
-  "projectIds": [2],
-  "version": 0,
-  "createdAt": "2026-01-15T10:00:00Z",
-  "createdBy": "admin",
-  "updatedAt": "2026-01-15T10:00:00Z",
-  "updatedBy": "admin"
-}
-```
-
-</details>
-
-<details>
-<summary>Filter a page, search salaries and change an assignment</summary>
+Filter by a case-insensitive partial `name` or an exact `departmentId`. Pagination defaults to `page=0`, `size=10` and `sort=name,asc`.
 
 ```bash
-api=http://localhost:8080/api
-auth='Authorization: Bearer <token>'
-curl -fsS -H "$auth" "$api/employees?name=ash&departmentId=1&page=0&size=10&sort=name,asc"
-curl -fsS -H "$auth" "$api/employees/salaryRange?minSalary=70000&maxSalary=90000"
-curl -fsS -H "$auth" -X POST "$api/employees/7/projects/3"
-curl -fsS -H "$auth" -X DELETE "$api/employees/7/projects/3"
+curl -fsS -H "$AUTH" \
+  "$API/employees?name=asha&departmentId=$DEPT_ID&page=0&size=10&sort=salary,desc"
 ```
 
-Both assignment calls return the updated employee. Use the latest version when editing that employee.
+The page contains `content`, `page`, `size`, `totalElements`, `totalPages` and `last`. Salary queries return lists.
 
-</details>
+Employee writes require a nonblank name, a unique valid email, an existing department ID and a nonnegative salary. Each project ID must be positive and refer to an existing project.
 
-### Departments
-
-| Method | Endpoint | Behavior |
+| `projectIds` value | On creation | On update |
 | --- | --- | --- |
-| `GET` | `/api/departments` | List departments |
-| `GET` | `/api/departments/{id}` | Fetch a department by ID |
-| `GET` | `/api/departments/name/{name}` | Fetch a department by exact name |
-| `GET` | `/api/departments/{id}/employees` | List employees assigned to a department |
-| `POST` | `/api/departments` | Create a department. Returns `201 Created` |
-| `PUT` | `/api/departments/{id}` | Rename a department |
-| `DELETE` | `/api/departments/{id}` | Delete a department. Admin only, returns `204 No Content` |
+| Omitted or `null` | No assignments | Keep current assignments |
+| `[]` | No assignments | Clear all assignments |
+| List of IDs | Assign listed projects | Replace all assignments with the list |
 
-Admins can create with `{"name":"Engineering"}`. To update a record at version 2, send `{"name":"Engineering","version":2}`. The name is required, cannot be blank, and must be unique. A department cannot be deleted while employees are assigned to it.
+### Departments and projects
 
-<details>
-<summary>Create a department as an administrator</summary>
-
-```http
-POST /api/departments HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"name":"Engineering"}
-```
-
-Example `201 Created` response
-
-```json
-{"id":1,"name":"Engineering","version":0}
-```
-
-</details>
-
-### Projects
-
-| Method | Endpoint | Behavior |
+| Method | Path | Action |
 | --- | --- | --- |
-| `GET` | `/api/projects` | List projects |
-| `GET` | `/api/projects/{id}` | Fetch a project by ID |
-| `POST` | `/api/projects` | Create a project. Returns `201 Created` |
-| `PUT` | `/api/projects/{id}` | Rename a project |
-| `DELETE` | `/api/projects/{id}` | Delete a project. Admin only, returns `204 No Content` |
+| GET, POST | `/api/departments` | List or create departments |
+| GET, PUT, DELETE | `/api/departments/{id}` | Read, rename or delete a department |
+| GET | `/api/departments/name/{name}` | Look up an exact department name |
+| GET | `/api/departments/{id}/employees` | List employees in a department |
+| GET, POST | `/api/projects` | List or create projects |
+| GET, PUT, DELETE | `/api/projects/{id}` | Read, rename or delete a project |
 
-Admins can create with `{"name":"Payroll Modernization"}`. To update a record at version 2, send `{"name":"Payroll Modernization","version":2}`. A project name is required and cannot be blank. A project cannot be deleted while employees are assigned to it.
+Create either resource with a nonblank name such as `{"name":"Migration"}`. Move employees out of a department or remove project assignments before deleting the resource.
 
-<details>
-<summary>Create a project as an administrator</summary>
+### Updates and conflicts
 
-```http
-POST /api/projects HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
+Employee, department and project responses include a `version`. Omit it on creation. For a `PUT`, read the latest record and send its version with the edited fields. For example, to rename a department currently at version 3, send `{"name":"Platform","version":3}`.
 
-{"name":"Payroll"}
-```
+If another writer saved changes first, fetch the current record, review the differences and reapply your edit. Project assignment and removal use the IDs in the URL and need no body. Audit fields include `createdAt`, `createdBy`, `updatedAt` and `updatedBy`.
 
-Example `201 Created` response
-
-```json
-{"id":1,"name":"Payroll","version":0}
-```
-
-</details>
-
-### Notifications
-
-The notification API on port 8082 has no authentication. Keep it private because responses include recipient addresses.
-
-| Request | Result |
+| HTTP status | What to check |
 | --- | --- |
-| `GET /api/notifications` | Latest 50 delivery records, newest first |
-| `GET /api/notifications?employeeId=1` | History for one employee |
+| 400 | Invalid input, missing or negative update version, or a resource still in use |
+| 401 | Incorrect login, missing bearer token or expired credentials |
+| 403 | The account lacks the required role |
+| 404 | The requested record or route does not exist |
+| 409 | Stale version, duplicate username, employee email or department name |
 
-Only RabbitMQ events trigger welcome email. The history API returns delivery status and does not store the email body. Migration V3 drops previously stored message text. Back up existing history before upgrading if you need it.
+## Email delivery and recovery
 
-<details>
-<summary>Read delivery history</summary>
-
-```bash
-curl -fsS 'http://localhost:8082/api/notifications?employeeId=8'
-```
-
-Example history response
-
-```json
-[
-  {
-    "id": 12,
-    "employeeId": 8,
-    "recipient": "sam@example.com",
-    "status": "SENT",
-    "createdAt": "2026-01-15T10:05:00Z"
-  }
-]
-```
-
-</details>
-
-## Validation and errors
-
-These status codes describe the employee service. The notification service handles errors separately.
-
-| Status | Meaning |
-| --- | --- |
-| `200 OK` | Successful read, update, assignment, or removal. Empty list results are `[]` |
-| `201 Created` | Successful registration or resource creation |
-| `204 No Content` | Successful deletion |
-| `400 Bad Request` | Validation failure, malformed JSON, invalid parameter, or disallowed operation (such as deleting an in-use department/project) |
-| `401 Unauthorized` | Protected route without valid authentication, or invalid login credentials |
-| `403 Forbidden` | Authenticated user lacks permission |
-| `404 Not Found` | Requested employee, department, or project does not exist, or URL is invalid |
-| `409 Conflict` | Stale version or duplicate username, employee email, or department name |
-| `500 Internal Server Error` | Unexpected server error |
-
-Application error bodies contain `timeStamp`, `status`, `error`, `message`, and `path`. Validation errors may also include `fieldErrors`, mapping field names to validation messages. Security failures raised before controller handling may use Spring Security's error response instead.
-
-<details>
-<summary>Example validation failure for a negative salary</summary>
+The [publisher](employee-service/src/main/java/com/vvdn/ems/event/EmployeeEventPublisher.java) sends a JSON event after the employee transaction commits. The [listener](notification-service/src/main/java/com/vvdn/notification/event/EmployeeCreatedListener.java) accepts both `name` and the older `employeeName` field.
 
 ```json
 {
-  "timeStamp": "2026-01-15T10:00:00Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Validation failed",
-  "path": "/api/employees",
-  "fieldErrors": {"salary": "Salary cannot be negative"}
-}
-```
-
-</details>
-
-## Auditing and optimistic locking
-
-Employee, department, and project responses include a numeric `version`. Omit it on creation. For a `PUT`, send the version you read when you started editing. Use the version in the successful response for your next edit.
-
-A missing, null, or negative version on PUT returns `400 Bad Request`. A stale version returns `409 Conflict`. Fetch the current record, review the changes, and reapply your edits before retrying. Project assignment and removal still take no request body and return the employee’s current version.
-
-Flyway V3 adds creation and modification timestamps, usernames, and a version to these three tables. Existing rows start at version 0 with the migration time and `SYSTEM` as the recorded actor. Spring Data JPA records the authenticated username for new writes and falls back to `SYSTEM` when no authenticated user is available. These columns retain creation and latest modification details only.
-
-<details>
-<summary>Rename a department using its current version</summary>
-
-For example, if `GET /api/departments/1` returns `{"id":1,"name":"Sales","version":3}`, rename the department with this request.
-
-```http
-PUT /api/departments/1
-Content-Type: application/json
-Authorization: Bearer <token>
-
-{"name":"Regional Sales","version":3}
-```
-
-</details>
-
-## Redis caching
-
-The [department service](employee-service/src/main/java/com/vvdn/ems/service/DepartmentService.java) caches successful reads in Redis for ten minutes. A cache miss loads the result from PostgreSQL.
-
-| Cache | Lookup | Eviction |
-| --- | --- | --- |
-| `departments` | Full list | Create, rename or delete |
-| `department` | Department ID | Rename or delete that ID |
-| `departmentByName` | Exact name | Rename or delete clears all name entries |
-
-The name cache clears on rename so the old name cannot keep resolving to a stale department. Employee lists and salary searches run against PostgreSQL.
-
-## RabbitMQ delivery
-
-1. The employee service saves the employee and raises an application event inside the transaction. The [publisher](employee-service/src/main/java/com/vvdn/ems/event/EmployeeEventPublisher.java) sends JSON to the `employee.events` topic exchange **after commit**, using routing key `employee.created`.
-2. The [notification service](notification-service/src/main/java/com/vvdn/notification/config/RabbitConfig.java) binds the durable `notification.employee-created` queue to that key. The [listener](notification-service/src/main/java/com/vvdn/notification/event/EmployeeCreatedListener.java) accepts `name` and the legacy alias `employeeName`.
-3. PostgreSQL enforces [uniqueness on employee ID and type](notification-service/src/main/resources/db/migration/V2__notification_type_unique.sql), including concurrent writes. The service locks the row during delivery. It skips `SENT` and historical `RECORDED` rows. SMTP acceptance changes `PENDING` to `SENT`. A mail error commits `FAILED` and triggers a retry using the same row.
-4. The [listener configuration](notification-service/src/main/resources/application.yaml) allows three retries with a one-second initial delay and a multiplier of two. After retries are exhausted, rejected messages route through `employee.events.dlx` to `notification.employee-created.dlq`.
-
-**Delivery limits.** SMTP acceptance does not guarantee inbox delivery. A crash after acceptance but before the database commit can cause duplicate email. The employee commit and broker publish are separate operations. A failed publish leaves the employee in PostgreSQL. Consumer retries only cover messages that reach the queue. On a fresh broker, start the notification service before creating employees so its queue and binding exist.
-
-<details>
-<summary>Example employee.created event</summary>
-
-```json
-{
-  "employeeId": 7,
-  "name": "Asha Nair",
-  "email": "asha.nair@example.com",
+  "employeeId": 42,
+  "name": "Asha Rao",
+  "email": "asha@example.com",
   "createdAt": "2026-01-15T10:00:00Z"
 }
 ```
 
-</details>
+| RabbitMQ resource | Name |
+| --- | --- |
+| Topic exchange | `employee.events` |
+| Routing key | `employee.created` |
+| Processing queue | `notification.employee-created` |
+| Dead-letter exchange | `employee.events.dlx` |
+| Dead-letter queue (DLQ) and routing key | `notification.employee-created.dlq` |
 
-## Testing and CI
+### Check notification history
 
-With JDK 25 and Docker running, execute both suites from the repository root. Integration tests use Testcontainers.
+Use `GET /api/notifications` on **port 8082** for the latest 50 records, newest first. Add `?employeeId=42` for one employee's history. Each record contains `id`, `employeeId`, `recipient`, `status` and `createdAt`.
+
+| Status | Meaning |
+| --- | --- |
+| `PENDING` | A notification record exists and delivery has yet to finish. |
+| `SENT` | SMTP accepted the message. Inbox delivery can still fail. |
+| `FAILED` | A mail attempt failed. More attempts may follow. |
+| `RECORDED` | A historical record exists from before delivery tracking. Replay skips it. |
+
+The [notification service](notification-service/src/main/java/com/vvdn/notification/service/NotificationService.java) locks a single row per employee and notification type. Retries use the stored recipient. Repeated events skip `SENT` and `RECORDED` rows.
+
+### What gets retried
+
+[Listener settings](notification-service/src/main/resources/application.yaml) allow one initial attempt and three retries, with delays of 1, 2 and 4 seconds. SMTP timeouts and temporary database connectivity failures can use all four attempts. [Retry exclusions](notification-service/src/main/java/com/vvdn/notification/config/RabbitConfig.java) send validation, message conversion, SMTP authentication and mail parsing failures straight to recovery.
+
+RabbitMQ routes rejected messages to the DLQ when retries are exhausted or excluded. A malformed event can reach the DLQ before a history row exists. The DLQ has no automatic replay schedule.
+
+### Replay failed messages
+
+1. Inspect the [RabbitMQ console](http://localhost:15672) and notification logs. Fix the underlying problem first. Replaying an invalid payload leaves its contents unchanged.
+2. Confirm that both services use the same `JWT_SECRET`. A blank notification secret disables replay. Sign in as an administrator using the [terminal example](#create-an-employee-from-the-terminal).
+3. Start with one message. Check history and queue counts before increasing the batch size.
+
+```bash
+curl -fsS -X POST -H "$AUTH" \
+  'http://localhost:8082/api/notifications/dlq/replay?limit=1'
+```
+
+The limit defaults to 10 and accepts 1–100. A response of `{"replayed":1}` means RabbitMQ confirmed and routed one publication. Check history separately for the email outcome.
+
+The [replay service](notification-service/src/main/java/com/vvdn/notification/service/DeadLetterService.java) reads without acknowledging, republishes to `employee.events` with `employee.created`, then waits up to five seconds for confirmation and checks for a mandatory return. It acknowledges the original only after success. A rejected, unroutable or unconfirmed publication stops the batch and requeues the original. Earlier acknowledgements stand.
+
+**Delivery limits.** The employee commit and initial publication are separate operations. A failed initial publish can leave an employee without a queued event. An uncertain replay confirmation can cause duplicate delivery. A crash between SMTP acceptance and the database commit can also cause a second email.
+
+### Preserve broker data
+
+[Compose](docker-compose.yaml) mounts `rabbitmq-data` at `/var/lib/rabbitmq` and sets a stable hostname of `rabbitmq`. PostgreSQL uses `pgdata`.
+
+Before replacing a broker that used an older hostname or volume, pause publishers and drain the processing queue. Check both ready and unacknowledged counts across all queues, including the DLQ. Resolve and replay failures or transfer remaining messages to another durable broker and verify them before removing the original container. A new volume does not import old messages automatically.
+
+## Local development
+
+To run the applications directly, install JDK 25 and complete the [environment setup](#1-configure-the-stack). Start only the dependencies in Docker.
+
+```bash
+docker compose stop employee-service notification-service
+docker compose up -d db redis rabbitmq
+```
+
+Compose reads shared credentials from the root `.env` and loads application settings from each service's `.env`. When running on the host, each application reads only the file in its working directory. In **both terminals**, export the four shared values from the root file and override container addresses.
+
+```bash
+export DB_USERNAME='ems' DB_PASSWORD='replace-with-your-database-password'
+export RABBITMQ_USERNAME='ems' RABBITMQ_PASSWORD='replace-with-your-broker-password'
+export PSQL_DB_USERNAME="$DB_USERNAME" PSQL_DB_PASSWORD="$DB_PASSWORD"
+export PSQL_DB_URL=jdbc:postgresql://localhost:5433/employee_management
+export DB_URL=jdbc:postgresql://localhost:5433/notifications
+export REDIS_HOST=localhost RABBITMQ_HOST=localhost
+```
+
+Start the notification service in the first terminal and the employee service in the second.
+
+```bash
+(cd notification-service && ./mvnw spring-boot:run)
+```
+
+```bash
+(cd employee-service && ./mvnw spring-boot:run)
+```
+
+For a separate frontend, the [employee CORS configuration](employee-service/src/main/java/com/vvdn/ems/config/CorsConfig.java) allows `http://localhost:5500`, `http://127.0.0.1:5500` and `http://localhost:5173` on `/api/**`. It accepts GET, POST, PUT, DELETE and OPTIONS with any request headers.
+
+**Upgrading from one environment file** — Move `ES_DB_URL` to the employee file as `PSQL_DB_URL` and `NS_DB_URL` to the notification file as `DB_URL`. Move SMTP settings into the notification file. Keep shared database and broker credentials at the root. Retire any old `compose.local.yaml` override and unset `COMPOSE_FILE`.
+
+## Testing
+
+Run the full suites with JDK 25 and a container runtime accessible to Testcontainers. The tests provision isolated dependencies and mock SMTP, so no live Gmail account is needed.
 
 ```bash
 (cd employee-service && ./mvnw clean verify)
 (cd notification-service && ./mvnw clean verify)
 ```
 
-For a faster check without Docker, run `(cd employee-service && ./mvnw test)` for the token unit tests. Use `clean verify` for the full suites, including Maven Failsafe integration tests.
+- [Employee tests](employee-service/src/test/java/com/vvdn/ems/) cover authentication, permissions, validation, auditing, concurrent edits, caching, project assignments and event publication.
+- [Notification tests](notification-service/src/test/java/com/vvdn/notification/) cover retry classification, delivery history, duplicate suppression, dead-letter routing, administrator access, successful replay and preservation of unroutable messages.
 
-| Suite | What it verifies |
+For a quick check without containers, run the employee unit tests and the notification retry policy test.
+
+```bash
+(cd employee-service && ./mvnw test)
+(cd notification-service && ./mvnw -Dtest=RabbitConfigTest test)
+```
+
+Each module writes reports to `target/surefire-reports` and `target/failsafe-reports`. Open `employee-service/target/site/jacoco/index.html` for employee coverage.
+
+[GitHub Actions](.github/workflows/ci.yml) verifies both modules on pull requests and pushes to `main`, then builds each Docker image from its verified JAR. The workflow uploads employee coverage and retains test reports on failure.
+
+## Troubleshooting
+
+| Symptom | First checks |
 | --- | --- |
-| [AccessIT](employee-service/src/test/java/com/vvdn/ems/AccessIT.java) | Login, bearer tokens and role checks |
-| [EmployeeWorkflowIT](employee-service/src/test/java/com/vvdn/ems/EmployeeWorkflowIT.java) | Audit fields, stale writes, validation, filters and event publication through a mocked RabbitTemplate |
-| [OrganizationIT](employee-service/src/test/java/com/vvdn/ems/OrganizationIT.java) | Department caching, version conflicts, assignments and deletion rules |
-| [NotificationHistoryTest](notification-service/src/test/java/com/vvdn/notification/NotificationHistoryTest.java) | Failed and retried sends, read-only history, ordering and the 50-record limit |
-| [EmployeeCreatedListenerIT](notification-service/src/test/java/com/vvdn/notification/EmployeeCreatedListenerIT.java) | RabbitMQ retries with mocked SMTP, duplicate suppression and dead-letter routing |
+| An application exits at startup | Run `docker compose ps -a` and inspect the service logs. Check the three environment files and published ports. |
+| PostgreSQL rejects credentials | A retained volume keeps the original database roles. Restore matching credentials or update the database role. |
+| The notifications database is missing | The initialization script runs only on a fresh database volume. Check that `notifications` exists on the current PostgreSQL instance. |
+| An employee exists but history is empty | Check the publisher logs, processing queue binding and DLQ. Confirm the listener was running when the event was published. |
+| Mail repeatedly fails | Check Gmail credentials, SMTP connectivity on port 587 and the recipient address. Inspect the DLQ before replaying. |
+| Replay returns 503 | Check for a blank notification signing secret, unavailable broker, missing binding or confirmation timeout. Inspect queue counts before repeating the request. |
 
-Testcontainers provisions PostgreSQL for both services, Redis for employee tests and RabbitMQ for notification tests. The employee JaCoCo report is at `employee-service/target/site/jacoco/index.html`. Each module writes test results under `target/surefire-reports` and `target/failsafe-reports`.
+```bash
+docker compose logs --tail=100 employee-service notification-service
+docker compose logs --tail=100 db redis rabbitmq
+```
 
-The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. A Java 25 matrix verifies each service and builds its Docker image from the verified JAR. CI uploads coverage and retains test reports on failure. Both builds must pass. The workflow ends at image verification and has no deployment step.
-
-## Troubleshooting and shutdown
-
-- **Missing welcome message** — Check `docker compose logs employee-service notification-service`. In the [RabbitMQ console](http://localhost:15672), use your broker credentials to inspect the consumer queue and `notification.employee-created.dlq` for messages that exhausted retries.
-- **Database login fails after editing `.env`** — PostgreSQL uses the initial credentials stored in the volume. Restore those settings or update the database role.
-- **Port already in use** — The stack publishes HTTP on 8080 and 8082, PostgreSQL on 5433, Redis on 6379 and RabbitMQ on 5672 and 15672.
-
-Run `docker compose down` to remove the containers and retain PostgreSQL data. RabbitMQ has no named volume in this setup. Process pending messages before removing the broker.
+Use `docker compose stop` to pause the stack. After [broker migration](#preserve-broker-data), `docker compose down` removes containers while retaining named volumes. Adding `-v` deletes the stored database and broker data.
