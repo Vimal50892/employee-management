@@ -1,11 +1,20 @@
 package com.vvdn.notification.config;
 
+import jakarta.validation.ConstraintViolationException;
+
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailParseException;
+
 import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
 
 @Configuration
 public class RabbitConfig {
@@ -14,6 +23,13 @@ public class RabbitConfig {
     public final static String QUEUE="notification.employee-created";
     public final static String DLX="employee.events.dlx";
     public final static String DLQ="notification.employee-created.dlq";
+
+    @Bean
+    RabbitListenerRetrySettingsCustomizer retryCustomizer() {
+        return settings -> settings.setExceptionExcludes(List.of(
+                ConstraintViolationException.class, MailAuthenticationException.class,
+                MailParseException.class, MessageConversionException.class));
+    }
 
     @Bean
     TopicExchange employeeEventsExchange(){
